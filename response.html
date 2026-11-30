@@ -462,14 +462,18 @@ function exoNum(title) {
   return m ? Number(m[1]) * 100 + (m[2] ? m[2].charCodeAt(0) : 0) : 9999;
 }
 
+// Exercices sans dépôt ni page en ligne (9 et 12) : non affichés dans le tableau de l'enquête
+const EXOS_SANS_PAGE = [29, 32];
+
 async function loadSurvey() {
   if (!state.surveyClasses || !state.surveyClasses.Enquete) return;
   const [exercises, exo10] = await Promise.all([
     api('GET', '/items', { params: { resource_class_id: state.surveyClasses.Exercice, per_page: 200 } }),
     api('GET', `/items/${EXERCICE_ID}`)
   ]);
-  survey.exercises = (exercises || []).sort((a, b) => exoNum(a['o:title']) - exoNum(b['o:title']));
-  survey.related = (exo10['dcterms:relation'] || []).filter(v => v.value_resource_id);
+  survey.exercises = (exercises || []).filter(e => !EXOS_SANS_PAGE.includes(e['o:id']))
+    .sort((a, b) => exoNum(a['o:title']) - exoNum(b['o:title']));
+  survey.related = (exo10['dcterms:relation'] || []).filter(v => v.value_resource_id && !EXOS_SANS_PAGE.includes(v.value_resource_id));
   survey.participant = await findOrCreateParticipant();
   if (survey.participant && !survey.participant.cannotCreate) {
     survey.surveys = await api('GET', '/items', { params: {

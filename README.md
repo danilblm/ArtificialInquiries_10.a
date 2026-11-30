@@ -96,6 +96,8 @@ par le participant (`artinq:realiseePar`) et rattachée à l'enquête (`dcterms:
 
 **Exercices liés** (`dcterms:relation` sur l'item « Exercice 10.a ») : l'exercice 10.a est relié
 aux **15 autres exercices** de l'enquête, pour que tous les exercices soient connectés entre eux.
+Les exercices 9 et 12 n'ont pas encore de page en ligne : ils restent reliés dans la base, mais ne sont
+pas affichés dans le tableau de l'enquête.
 Les liens les plus directs :
 - **6.c** (« What's on the Line? ») et **9** (« Weighing the Evidence ») : la consigne de
   l'exercice 10a demande de relire le travail fait dans ces deux exercices (vademecum, p. 72) ;
