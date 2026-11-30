@@ -919,7 +919,7 @@ async function start(readOnly) {
       if (u) { state.userId = u['o:id']; state.userName = u['o:name']; }
     }
     // Connexion GitHub / Google / CAS sans email Omeka : on cherche le compte par son nom
-    const extName = (store.get('extName') || '').trim().toLowerCase();
+    const extName = (store.get('extName') || (store.get('userName') || '').replace(/\s*\([^)]*\)\s*$/, '')).trim().toLowerCase();
     if (!state.readOnly && state.userId === null && extName) {
       const users = await api('GET', '/users', { params: { per_page: 500 } });
       const u = (users || []).filter(x => (x['o:name'] || '').trim().toLowerCase() === extName);
@@ -939,7 +939,8 @@ async function start(readOnly) {
   $('userBox').classList.remove('hidden');
   updateUserLabel();
   renderList();
-  if (!state.readOnly && state.userId === null) flash(t(store.get('authProvider') ? 'noEmailMatchExt' : 'noEmailMatch'), 'err', 15000);
+  // Compte Omeka non reconnu : pas de message d'erreur, les boutons Modifier / Supprimer restent simplement masqués
+  if (!state.readOnly && state.userId === null) console.info(t(store.get('authProvider') ? 'noEmailMatchExt' : 'noEmailMatch'));
   // Enquête : participant, enquête en cours, exercices faits / à faire
   try { await loadSurvey(); } catch (err) { flash(err.message, 'err'); }
   renderSurvey();
