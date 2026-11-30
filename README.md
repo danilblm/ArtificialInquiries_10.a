@@ -88,7 +88,10 @@ Quand un item est créé, l'exercice 10.a est marqué comme fait : une **passati
 par le participant (`artinq:realiseePar`) et rattachée à l'enquête (`dcterms:isPartOf`).
 
 **Exercices liés** (`dcterms:relation` sur l'item « Exercice 10.a ») :
-2.a (tâches), 7.b (réponses) et 8 (réponses des LLM).
+- **6.c** (« What's on the Line? ») et **9** (« Weighing the Evidence ») : la consigne de
+  l'exercice 10a demande de relire le travail fait dans ces deux exercices (vademecum, p. 72) ;
+- **2.a** : les tâches analysées viennent de l'exercice 02 (« Harvesting Tasks ») ;
+- **7.b** et **8** : le choix des modèles et les réponses des LLM du bloc Benchmarking.
 
 ### Architecture
 
