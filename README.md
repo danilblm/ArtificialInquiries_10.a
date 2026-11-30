@@ -78,7 +78,9 @@ que ses propres items**.
 
 À la connexion, l'application :
 - retrouve ou crée le **participant** (`artinq:Participant`) à partir du compte
-  de connexion (`foaf:account` et `foaf:accountServiceHomepage`, par exemple « danilblm - GitHub ») ;
+  de connexion (`foaf:account` et `foaf:accountServiceHomepage`, par exemple « danilblm - GitHub »,
+  ou l'email du compte Omeka avec « Omeka S » pour une connexion locale, comme dans les autres applications).
+  Il faut donc se connecter de la même façon dans toutes les applications pour retrouver la même enquête ;
 - permet de **choisir ou créer une enquête** (`artinq:Enquete`, reliée au participant par `artinq:hasParticipant`) ;
 - affiche **tous les exercices**, faits ou à faire pour l'enquête en cours, avec un lien vers chacun
   (le lien transmet `?enquete=` et `?participant=`).

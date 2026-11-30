@@ -429,8 +429,8 @@ const byProp = (term, type, text) => ({
 function identity() {
   const p = store.get('authProvider');
   if (p && store.get('authAccount')) return { account: store.get('authAccount'), service: p };
-  if (!state.readOnly && state.userId !== null)
-    return { account: String(state.userId ?? state.userName), service: 'Omeka S' };   // numéro du compte Omeka (pas l'email, qui serait public)
+  if (!state.readOnly && state.userEmail)
+    return { account: state.userEmail, service: 'Omeka S' };   // email du compte Omeka, comme dans les autres applications
   return null;
 }
 
@@ -907,7 +907,7 @@ async function start(readOnly) {
   state.keyId = readOnly ? '' : $('keyId').value.trim();
   state.keyCred = readOnly ? '' : $('keyCred').value.trim();
   state.readOnly = readOnly || !state.keyId;
-  state.userId = null; state.userName = '';
+  state.userId = null; state.userName = ''; state.userEmail = '';
   const email = ($('email').value.trim() || store.get('email') || '').toLowerCase();
   try {
     // Vérifie les clés : une clé invalide renvoie une erreur d'authentification
@@ -916,7 +916,7 @@ async function start(readOnly) {
     if (!state.readOnly && email) {
       const users = await api('GET', '/users', { params: { email } });
       const u = (users || []).find(x => (x['o:email'] || '').toLowerCase() === email);
-      if (u) { state.userId = u['o:id']; state.userName = u['o:name']; }
+      if (u) { state.userId = u['o:id']; state.userName = u['o:name']; state.userEmail = u['o:email'] || email; }
     }
     // Connexion GitHub / Google / CAS sans email Omeka : on cherche le compte par son nom
     const extName = (store.get('extName') || (store.get('userName') || '').replace(/\s*\([^)]*\)\s*$/, '')).trim().toLowerCase();
