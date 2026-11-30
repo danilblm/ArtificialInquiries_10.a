@@ -280,7 +280,8 @@ const prefs = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} }
 };
-let lang = prefs.get('lang') || ((navigator.language || 'fr').startsWith('fr') ? 'fr' : 'en');
+// ?lang= transmis par un autre exercice de l'enquête, sinon la langue choisie, sinon celle du navigateur
+let lang = new URLSearchParams(location.search).get('lang') || prefs.get('lang') || ((navigator.language || 'fr').startsWith('fr') ? 'fr' : 'en');
 if (!LANGS.includes(lang)) lang = 'fr';
 function t(key, vars = {}) {
   const s = (I18N[lang] && I18N[lang][key]) ?? I18N.fr[key] ?? key;
@@ -482,9 +483,9 @@ async function loadDone() {
   survey.done = new Set();
   if (!survey.current) return;
   store.set('survey', survey.current['o:id']);
+  // Tout item rattaché à l'enquête (passation, ou réponse reliée directement comme dans d'autres exercices)
   const passations = await api('GET', '/items', { params: {
-    resource_class_id: state.surveyClasses.Passation, per_page: 200,
-    ...byProp('dcterms:isPartOf', 'res', survey.current['o:id'])
+    per_page: 500, ...byProp('dcterms:isPartOf', 'res', survey.current['o:id'])
   } }) || [];
   passations.forEach(p => (p['artinq:porteSur'] || []).forEach(v => survey.done.add(v.value_resource_id)));
 }
@@ -495,6 +496,7 @@ function exerciseLink(ex) {
   const u = new URL(href);
   if (survey.current) u.searchParams.set('enquete', survey.current['o:id']);
   if (survey.participant && survey.participant['o:id']) u.searchParams.set('participant', survey.participant['o:id']);
+  u.searchParams.set('lang', lang);
   return `<a class="exo-link" href="${esc(u)}" target="_blank" rel="noopener">${t('exo.open')}</a>`;
 }
 
@@ -869,7 +871,7 @@ $('casBtn').onclick = () => {
 };
 
 /* Appelée après Google, ou au retour de GitHub / du CAS */
-const PROVIDER_NAMES = { github: 'GitHub', google: 'Google', cas: 'CAS Paris 8' };
+const PROVIDER_NAMES = { github: 'GitHub', google: 'Google', cas: 'CAS paris 8' };   // même nom de service que le participant de l'enquête du prof (item 381)
 
 async function externalLogin(body) {
   try {

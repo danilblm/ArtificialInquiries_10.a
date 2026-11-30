@@ -85,6 +85,10 @@ que ses propres items**.
 - affiche **tous les exercices**, faits ou à faire pour l'enquête en cours, avec un lien vers chacun
   (le lien transmet `?enquete=` et `?participant=`).
 
+Un exercice est compté comme fait dès qu'un item rattaché à l'enquête (`dcterms:isPartOf`) porte
+sur lui (`artinq:porteSur`) : une passation, ou une réponse reliée directement comme dans d'autres exercices.
+La langue est transmise d'un exercice à l'autre avec `?lang=fr` ou `?lang=en`.
+
 Quand un item est créé, l'exercice 10.a est marqué comme fait : une **passation**
 (`artinq:Passation`) est créée, qui porte sur l'exercice (`artinq:porteSur`), est réalisée
 par le participant (`artinq:realiseePar`) et rattachée à l'enquête (`dcterms:isPartOf`).
