@@ -431,19 +431,22 @@ function identity() {
   const p = store.get('authProvider');
   if (p && store.get('authAccount')) return { account: store.get('authAccount'), service: p };
   if (!state.readOnly && state.userEmail)
-    return { account: state.userEmail, service: 'Omeka S' };   // email du compte Omeka, comme dans les autres applications
+    // email du compte Omeka ; certaines applications utilisent le numéro du compte : il est aussi accepté
+    return { account: state.userEmail, service: 'Omeka S', alt: [String(state.userId)] };
   return null;
 }
 
 async function findOrCreateParticipant() {
   const id = identity();
   if (!id) return null;
-  const found = await api('GET', '/items', { params: {
-    resource_class_id: state.surveyClasses.Participant, per_page: 50,
-    'property[0][property]': propId('foaf:account'), 'property[0][type]': 'eq', 'property[0][text]': id.account,
-    'property[1][property]': propId('foaf:accountServiceHomepage'), 'property[1][type]': 'eq', 'property[1][text]': id.service
-  } });
-  if (found && found.length) return found[0];
+  for (const account of [id.account, ...(id.alt || [])]) {
+    const found = await api('GET', '/items', { params: {
+      resource_class_id: state.surveyClasses.Participant, per_page: 50,
+      'property[0][property]': propId('foaf:account'), 'property[0][type]': 'eq', 'property[0][text]': account,
+      'property[1][property]': propId('foaf:accountServiceHomepage'), 'property[1][type]': 'eq', 'property[1][text]': id.service
+    } });
+    if (found && found.length) return found[0];
+  }
   if (state.readOnly) return { cannotCreate: true, ...id };
   return api('POST', '/items', { body: {
     'o:is_public': true,
