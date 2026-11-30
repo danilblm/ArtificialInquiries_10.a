@@ -87,7 +87,9 @@ Quand un item est créé, l'exercice 10.a est marqué comme fait : une **passati
 (`artinq:Passation`) est créée, qui porte sur l'exercice (`artinq:porteSur`), est réalisée
 par le participant (`artinq:realiseePar`) et rattachée à l'enquête (`dcterms:isPartOf`).
 
-**Exercices liés** (`dcterms:relation` sur l'item « Exercice 10.a ») :
+**Exercices liés** (`dcterms:relation` sur l'item « Exercice 10.a ») : l'exercice 10.a est relié
+aux **15 autres exercices** de l'enquête, pour que tous les exercices soient connectés entre eux.
+Les liens les plus directs :
 - **6.c** (« What's on the Line? ») et **9** (« Weighing the Evidence ») : la consigne de
   l'exercice 10a demande de relire le travail fait dans ces deux exercices (vademecum, p. 72) ;
 - **2.a** : les tâches analysées viennent de l'exercice 02 (« Harvesting Tasks ») ;
