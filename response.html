@@ -127,6 +127,22 @@
 
   <!-- ===== Application ===== -->
   <section id="appView" class="hidden">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="panel">
+      <div class="row" style="margin-top:0;justify-content:space-between;align-items:center">
+        <h2 id="listTitle" style="margin:0"></h2>
+        <button class="primary" id="newBtn" data-i18n="new">+ Nouveau</button>
+      </div>
+      <p class="hint" data-i18n="onlyMine">Seuls les items de l'exercice 10.a sont affichés.</p>
+      <div class="tablewrap"><table id="listTable"></table></div>
+    </div>
+
+    <div class="panel hidden" id="formPanel">
+      <h2 id="formTitle"></h2>
+      <form id="itemForm"></form>
+    </div>
+
     <!-- Enquête en cours : participant, choix de l'enquête, exercices faits / à faire -->
     <div class="panel" id="surveyPanel">
       <h2 style="margin-top:0" data-i18n="survey.title">Enquête</h2>
@@ -144,22 +160,6 @@
       <div class="tablewrap"><table id="exoTable"></table></div>
       <h3 data-i18n="survey.related">Exercices liés à l'exercice 10.a</h3>
       <div class="related" id="relatedList"></div>
-    </div>
-
-    <div class="tabs" role="tablist" id="tabs"></div>
-
-    <div class="panel">
-      <div class="row" style="margin-top:0;justify-content:space-between;align-items:center">
-        <h2 id="listTitle" style="margin:0"></h2>
-        <button class="primary" id="newBtn" data-i18n="new">+ Nouveau</button>
-      </div>
-      <p class="hint" data-i18n="onlyMine">Seuls les items de l'exercice 10.a sont affichés.</p>
-      <div class="tablewrap"><table id="listTable"></table></div>
-    </div>
-
-    <div class="panel hidden" id="formPanel">
-      <h2 id="formTitle"></h2>
-      <form id="itemForm"></form>
     </div>
   </section>
 </main>
