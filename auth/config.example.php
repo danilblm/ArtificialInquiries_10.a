@@ -32,6 +32,7 @@ return [
     /*
      * Écriture pour les visiteurs CAS Paris 8 (write.php) : ils créent, modifient et suppriment
      * leurs propres items sans clé personnelle. La clé ci-dessous reste sur le serveur.
+     * Ces 4 réglages peuvent aussi être mis à part, dans un fichier visitor.php (return [ ... ];).
      */
     'visitor_providers' => ['cas'],
     'session_secret'    => '',   // longue chaîne aléatoire (au moins 32 caractères)

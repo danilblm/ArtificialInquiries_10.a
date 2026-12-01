@@ -10,6 +10,8 @@
  * modifier ou supprimer que les items dont il est le créateur.
  */
 $cfg = require __DIR__ . '/config.php';
+// Réglages de l'écriture des visiteurs CAS : dans config.php ou dans visitor.php (facultatif)
+if (is_file(__DIR__ . '/visitor.php')) $cfg = array_merge($cfg, require __DIR__ . '/visitor.php');
 
 header('Access-Control-Allow-Origin: ' . $cfg['allowed_origin']);
 header('Access-Control-Allow-Methods: POST, OPTIONS');
