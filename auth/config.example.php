@@ -28,4 +28,13 @@ return [
         // 'github:danilblm'            => ['key_identity' => '...', 'key_credential' => '...'],
         // 'cas:ton_login_paris8'       => ['key_identity' => '...', 'key_credential' => '...'],
     ],
+
+    /*
+     * Écriture pour les visiteurs CAS Paris 8 (write.php) : ils créent, modifient et suppriment
+     * leurs propres items sans clé personnelle. La clé ci-dessous reste sur le serveur.
+     */
+    'visitor_providers' => ['cas'],
+    'session_secret'    => '',   // longue chaîne aléatoire (au moins 32 caractères)
+    'visitor_key'       => ['key_identity' => '', 'key_credential' => ''],
+    'omeka_api'         => 'https://humanum-p8.fr/omk_artificialinquiries/api',
 ];

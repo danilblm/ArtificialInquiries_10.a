@@ -295,7 +295,7 @@ function applyI18n() {
 }
 
 const state = {
-  api: DEFAULT_API, keyId: '', keyCred: '', readOnly: true,
+  api: DEFAULT_API, keyId: '', keyCred: '', readOnly: true, visitor: null,
   userId: null, userName: '',   // compte Omeka connecté (propriétaire des items modifiables)
   classes: {},      // label -> { id, template }
   current: 'Tache',
@@ -341,11 +341,17 @@ function friendlyError(status) {
 async function api(method, path, { params, body } = {}) {
   let res;
   try {
-    res = await fetch(url(path, params), {
-      method,
-      headers: body ? { 'Content-Type': 'application/json' } : {},
-      body: body ? JSON.stringify(body) : undefined
-    });
+    // Visiteur CAS : les écritures passent par write.php, qui garde la clé Omeka sur le serveur
+    res = method !== 'GET' && state.visitor
+      ? await fetch(writeUrl(), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: state.visitor.token, method, path, body })
+        })
+      : await fetch(url(path, params), {
+          method,
+          headers: body ? { 'Content-Type': 'application/json' } : {},
+          body: body ? JSON.stringify(body) : undefined
+        });
   } catch (err) {
     console.error(method, path, err);
     throw new Error(t('err.network'));
@@ -610,8 +616,10 @@ function renderTabs() {
 
 /* Seul le propriétaire d'un item (le compte Omeka connecté) peut le modifier ou le supprimer */
 function canEdit(it) {
-  return !state.readOnly && state.userId !== null && !!it &&
-    !!it['o:owner'] && it['o:owner']['o:id'] === state.userId;
+  if (!it || state.readOnly) return false;
+  // Visiteur CAS : ses items portent son identité dans dcterms:creator (fixée par write.php)
+  if (state.visitor) return (it['dcterms:creator'] || []).some(v => v['@value'] === state.visitor.creator);
+  return state.userId !== null && !!it['o:owner'] && it['o:owner']['o:id'] === state.userId;
 }
 function findItem(id) {
   return Object.values(state.items).flat().find(it => String(it['o:id']) === String(id));
@@ -791,6 +799,7 @@ const HINTS = {
 function gatewayUrl() {
   return ($('gatewayUrl').value.trim() || store.get('gateway') || DEFAULT_GATEWAY);
 }
+function writeUrl() { return gatewayUrl().replace(/auth\.php.*$/, 'write.php'); }
 
 async function gateway(body) {
   const res = await fetch(gatewayUrl(), {
@@ -882,7 +891,7 @@ const PROVIDER_NAMES = { github: 'GitHub', google: 'Google', cas: 'CAS paris 8' 
 
 async function externalLogin(body) {
   try {
-    const { user, keys } = await gateway(body);
+    const { user, keys, token } = await gateway(body);
     const [provider, account] = [user.id.split(':')[0], user.id.split(':').slice(1).join(':')];
     store.set('userName', `${user.name} (${provider})`);
     store.set('extName', user.name || '');
@@ -896,6 +905,11 @@ async function externalLogin(body) {
       $('keyId').value = keys.key_identity;
       $('keyCred').value = keys.key_credential;
       await start(false);
+    } else if (token) {
+      // Compte CAS sans clé personnelle : création / modification / suppression de ses propres items via write.php
+      store.set('visitorToken', token);
+      $('keyId').value = ''; $('keyCred').value = '';
+      await start(false, token);
     } else {
       // Identité vérifiée, mais pas de clé associée : lecture seule
       store.set('extUser', '1');
@@ -911,25 +925,27 @@ function updateUserLabel() {
   $('userLabel').textContent = (who ? who + ' · ' : '') + (state.readOnly ? t('readOnly') : t('connected'));
 }
 
-async function start(readOnly) {
+async function start(readOnly, visitorToken = null) {
   state.api = $('apiUrl').value.trim() || DEFAULT_API;
-  state.keyId = readOnly ? '' : $('keyId').value.trim();
-  state.keyCred = readOnly ? '' : $('keyCred').value.trim();
-  state.readOnly = readOnly || !state.keyId;
+  state.keyId = readOnly || visitorToken ? '' : $('keyId').value.trim();
+  state.keyCred = readOnly || visitorToken ? '' : $('keyCred').value.trim();
+  state.visitor = !readOnly && visitorToken && store.get('authAccount')
+    ? { token: visitorToken, creator: `${store.get('authAccount')} - ${store.get('authProvider')}` } : null;
+  state.readOnly = !state.visitor && (readOnly || !state.keyId);
   state.userId = null; state.userName = ''; state.userEmail = '';
   const email = ($('email').value.trim() || store.get('email') || '').toLowerCase();
   try {
     // Vérifie les clés : une clé invalide renvoie une erreur d'authentification
-    if (!state.readOnly) await api('GET', '/users', { params: { per_page: 1 } });
+    if (state.keyId) await api('GET', '/users', { params: { per_page: 1 } });
     // Retrouve le compte Omeka à partir de l'email : il sert à savoir quels items sont les siens
-    if (!state.readOnly && email) {
+    if (state.keyId && email) {
       const users = await api('GET', '/users', { params: { email } });
       const u = (users || []).find(x => (x['o:email'] || '').toLowerCase() === email);
       if (u) { state.userId = u['o:id']; state.userName = u['o:name']; state.userEmail = u['o:email'] || email; }
     }
     // Connexion GitHub / Google / CAS sans email Omeka : on cherche le compte par son nom
     const extName = (store.get('extName') || (store.get('userName') || '').replace(/\s*\([^)]*\)\s*$/, '')).trim().toLowerCase();
-    if (!state.readOnly && state.userId === null && extName) {
+    if (state.keyId && state.userId === null && extName) {
       const users = await api('GET', '/users', { params: { per_page: 500 } });
       const u = (users || []).filter(x => (x['o:name'] || '').trim().toLowerCase() === extName);
       if (u.length === 1) { state.userId = u[0]['o:id']; state.userName = u[0]['o:name']; }
@@ -949,7 +965,7 @@ async function start(readOnly) {
   updateUserLabel();
   renderList();
   // Compte Omeka non reconnu : pas de message d'erreur, les boutons Modifier / Supprimer restent simplement masqués
-  if (!state.readOnly && state.userId === null) console.info(t(store.get('authProvider') ? 'noEmailMatchExt' : 'noEmailMatch'));
+  if (state.keyId && state.userId === null) console.info(t(store.get('authProvider') ? 'noEmailMatchExt' : 'noEmailMatch'));
   // Enquête : participant, enquête en cours, exercices faits / à faire
   try { await loadSurvey(); } catch (err) { flash(err.message, 'err'); }
   renderSurvey();
@@ -964,7 +980,7 @@ $('localForm').addEventListener('submit', e => {
 });
 $('readOnlyBtn').onclick = () => start(true);
 $('logoutBtn').onclick = () => {
-  ['keyId', 'keyCred', 'userName', 'oauthState', 'casPending', 'extUser', 'email', 'authProvider', 'authAccount', 'survey', 'extName']
+  ['keyId', 'keyCred', 'userName', 'oauthState', 'casPending', 'extUser', 'email', 'authProvider', 'authAccount', 'survey', 'extName', 'visitorToken']
     .forEach(k => store.set(k, ''));
   location.href = PAGE_URL;
 };
@@ -987,6 +1003,8 @@ if (qs.has('code') && qs.get('state') && qs.get('state') === store.get('oauthSta
   store.set('casPending', '');
   $('apiUrl').value = store.get('apiFromExternal') || DEFAULT_API;
   externalLogin({ provider: 'cas', ticket: qs.get('ticket'), service: PAGE_URL });
+} else if (store.get('visitorToken')) {
+  start(false, store.get('visitorToken'));
 } else if (store.get('keyId')) {
   $('email').value = store.get('email') || '';
   $('keyId').value = store.get('keyId');

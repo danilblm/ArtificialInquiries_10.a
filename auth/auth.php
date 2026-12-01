@@ -2,7 +2,8 @@
 /*
  * Passerelle d'authentification pour response.html
  * - GET  auth.php?config          → configuration publique (client IDs, serveur CAS)
- * - POST auth.php {provider, ...} → vérifie l'identité et renvoie la clé Omeka associée
+ * - POST auth.php {provider, ...} → vérifie l'identité et renvoie la clé Omeka associée,
+ *   ou, pour un compte CAS sans clé, un jeton signé qui permet d'écrire via write.php
  *   provider = google  : { credential }        (ID token Google)
  *   provider = github  : { code }              (code OAuth GitHub)
  *   provider = cas     : { ticket, service }   (ticket CAS)
@@ -96,4 +97,13 @@ switch ($in['provider'] ?? '') {
 }
 
 $keys = $cfg['users'][$id] ?? null;
-reply(200, ['user' => ['id' => $id, 'name' => $name], 'keys' => $keys]);
+
+// Compte sans clé personnelle : jeton signé pour écrire via write.php (sans recevoir de clé Omeka)
+$token = null;
+$provider = explode(':', $id, 2)[0];
+if (!$keys && !empty($cfg['session_secret']) && in_array($provider, $cfg['visitor_providers'] ?? ['cas'], true)) {
+    $payload = rtrim(strtr(base64_encode(json_encode(['id' => $id, 'exp' => time() + 8 * 3600])), '+/', '-_'), '=');
+    $sig = rtrim(strtr(base64_encode(hash_hmac('sha256', $payload, $cfg['session_secret'], true)), '+/', '-_'), '=');
+    $token = $payload . '.' . $sig;
+}
+reply(200, ['user' => ['id' => $id, 'name' => $name], 'keys' => $keys, 'token' => $token]);

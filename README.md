@@ -59,7 +59,8 @@ le dossier `resource-template/`.
 | Méthode | Droits |
 |---|---|
 | **Local** : email du compte Omeka + clé API (`key_identity`, `key_credential`) | Lecture et écriture |
-| **GitHub**, **Google**, **CAS Paris 8** | Écriture si le compte est autorisé sur la passerelle, sinon lecture seule |
+| **CAS Paris 8** | Lecture et écriture : chacun crée, modifie et supprime **ses propres items** (sans clé personnelle) |
+| **GitHub**, **Google** | Écriture si le compte est autorisé sur la passerelle, sinon lecture seule |
 | **Continuer en lecture seule** | Lecture seule |
 
 Les clés API se créent dans Omeka : *Utilisateurs → ton compte → onglet « Clés API »*.
@@ -109,6 +110,7 @@ Les liens les plus directs :
 ```
 response.html (GitHub Pages) → omk.php (alwaysdata) → API Omeka S commune
                              → auth.php (alwaysdata) → GitHub / Google / CAS Paris 8
+                             → write.php (alwaysdata) → API Omeka S (écriture des visiteurs CAS)
 ```
 
 - **`omk.php`** (relais) : la base commune n'envoie pas d'en-tête CORS, la page
@@ -116,5 +118,10 @@ response.html (GitHub Pages) → omk.php (alwaysdata) → API Omeka S commune
   transmet les requêtes à l'API Omeka et autorise uniquement la page de l'exercice.
 - **`auth.php`** (passerelle d'authentification, dossier `auth/`) : vérifie l'identité
   auprès de GitHub, Google ou du CAS, puis renvoie la clé Omeka si le compte est
-  autorisé. Les secrets sont dans `config.php`, sur le serveur uniquement
-  (modèle : `auth/config.example.php`).
+  autorisé. Pour un compte CAS sans clé, elle renvoie un **jeton signé** (valable 8 h) à la place.
+- **`write.php`** (écriture des visiteurs CAS) : vérifie le jeton, puis crée, modifie ou supprime
+  l'item avec une clé Omeka qui reste sur le serveur. Chaque item créé reçoit `dcterms:creator`
+  (par exemple « login - CAS paris 8 ») : un visiteur ne peut modifier ou supprimer que les items
+  dont il est le créateur, et seulement dans les classes de l'exercice et de l'enquête.
+
+Les secrets sont dans `config.php`, sur le serveur uniquement (modèle : `auth/config.example.php`).
