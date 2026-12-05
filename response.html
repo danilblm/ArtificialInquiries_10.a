@@ -62,13 +62,43 @@
   .status-todo { color: var(--muted); }
   .related { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
   .related a, .exo-link { color: var(--accent); }
+  /* Fenêtre d'attente pour les traitements longs */
+  .busy { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: center;
+          justify-content: center; z-index: 50; padding: 16px; }
+  .busy.show { display: flex; }
+  .busy .box { background: var(--panel); color: var(--ink); border-radius: 10px; padding: 18px 22px;
+               display: flex; gap: 12px; align-items: center; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+  .spinner { width: 22px; height: 22px; flex: none; border: 3px solid var(--line); border-top-color: var(--accent);
+             border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  /* Dictée vocale */
+  .field { position: relative; }
+  .field textarea { padding-right: 52px; }
+  .mic { position: absolute; right: 6px; top: 6px; padding: 2px 8px; }
+  .mic.on { background: var(--danger); color: #fff; border-color: var(--danger); }
+  /* Exercice en cours, guide, liens de documentation */
+  .current-exo { display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 99px;
+                 background: var(--soft); font-size: 13px; }
+  .guide summary { cursor: pointer; }
+  .guide ol { margin: 8px 0 0; padding-left: 22px; }
+  .guide li { margin: 4px 0; }
+  tr.current td { background: var(--soft); }
+  .doc-links { display: flex; gap: 10px; font-size: 13px; }
+  .doc-links a { color: var(--accent); }
 </style>
 </head>
 <body>
 <header>
   <div class="wrap">
-    <h1>Artificial Inquiries<small data-i18n="subtitle">Exercice 10a « Room for Improvement » · CRUD via l'API Omeka S</small></h1>
+    <div>
+      <h1>Artificial Inquiries<small data-i18n="subtitle">Exercice 10a « Room for Improvement » · CRUD via l'API Omeka S</small></h1>
+      <span class="current-exo" id="currentExo"></span>
+    </div>
     <div class="head-actions">
+      <nav class="doc-links">
+        <a href="https://github.com/danilblm/ArtificialInquiries_10.a#readme" target="_blank" rel="noopener" data-i18n="doc.app">Documentation</a>
+        <a href="https://github.com/samszo/ArtificialInquiries" target="_blank" rel="noopener" data-i18n="doc.course">Vademecum du cours</a>
+      </nav>
       <button id="langBtn" type="button" aria-label="Langue / Language">EN</button>
       <div id="userBox" class="hidden">
         <span class="user" id="userLabel"></span>
@@ -127,6 +157,12 @@
 
   <!-- ===== Application ===== -->
   <section id="appView" class="hidden">
+    <!-- Guide : ce qu'il faut faire, dans l'ordre -->
+    <details class="panel guide" id="guide" open>
+      <summary><strong data-i18n="guide.title">Comment faire l'exercice (dans l'ordre)</strong></summary>
+      <ol id="guideSteps"></ol>
+    </details>
+
     <div class="tabs" role="tablist" id="tabs"></div>
 
     <div class="panel">
@@ -134,7 +170,7 @@
         <h2 id="listTitle" style="margin:0"></h2>
         <button class="primary" id="newBtn" data-i18n="new">+ Nouveau</button>
       </div>
-      <p class="hint" data-i18n="onlyMine">Seuls les items de l'exercice 10.a sont affichés.</p>
+      <p class="hint" id="listHint"></p>
       <div class="tablewrap"><table id="listTable"></table></div>
     </div>
 
@@ -164,13 +200,23 @@
   </section>
 </main>
 
+<!-- Fenêtre d'attente (traitements longs) -->
+<div id="busy" class="busy" role="alertdialog" aria-live="assertive" aria-modal="true">
+  <div class="box"><div class="spinner"></div><span id="busyText"></span></div>
+</div>
+
 <script>
 /* =====================================================================
    Configuration
    ===================================================================== */
 const VOCAB = 'artinq';
 // Classes du vocabulaire commun (artinq) et resource templates communs associés
-const CLASSES = ['Tache', 'LLM', 'Prompt', 'ReponseLLM'];
+// Ordre des onglets = ordre conseillé : modèle → prompt → réponse (analyse) → tâche (qui relie le tout)
+const CLASSES = ['LLM', 'Prompt', 'ReponseLLM', 'Tache'];
+// Liste commune à tous les exercices : un seul item par modèle (ChatGPT, Claude…) pour toute la base
+const COMMON = ['LLM'];
+// Champs courts (une ligne, avec autocomplétion) ; les autres sont des textes libres (avec dictée)
+const SHORT = ['dcterms:title', 'dcterms:identifier', 'dcterms:type', 'artinq:version', 'artinq:fournisseur'];
 const META = {
   // Templates communs du cours (github.com/samszo/ArtificialInquiries/comparaison-templates).
   // « fields » = champs utilisés par l'exercice 10a (les autres champs du template sont conservés).
@@ -191,7 +237,7 @@ const DEFAULT_API = 'https://humanum-p8.fr/omk_artificialinquiries/api';
    ===================================================================== */
 const LANGS = ['fr', 'en'];
 const CLASS_LABELS = {
-  fr: { Tache: 'Tâche', LLM: 'LLM', Prompt: 'Prompt', ReponseLLM: 'Réponse LLM' },
+  fr: { Tache: 'Tâche', LLM: 'Modèle (LLM)', Prompt: 'Prompt', ReponseLLM: 'Réponse LLM' },
   en: { Tache: 'Task', LLM: 'Language model', Prompt: 'Prompt', ReponseLLM: 'LLM output' }
 };
 // Libellés anglais des propriétés (rdfs:label@en du vocabulaire commun)
@@ -221,7 +267,18 @@ const I18N = {
     'survey.noRelated': 'Aucun exercice lié.',
     'exo.col': 'Exercice', 'exo.author': 'Auteur', 'exo.status': 'État', 'exo.done': '✓ fait',
     'exo.todo': 'à faire', 'exo.open': "Ouvrir l'exercice", 'exo.markedDone': "Exercice 10.a marqué comme fait pour l'enquête en cours.",
-    new: '+ Nouveau', onlyMine: "Seuls les items de l'exercice 10.a sont affichés.",
+    new: '+ Nouveau', onlyMine: "Seuls tes propres items de l'exercice 10.a sont affichés.",
+    onlyMineLLM: "Liste commune à tous les exercices : un seul item par modèle. Tu ne peux modifier que ceux que tu as ajoutés.",
+    loginToSee: 'Connecte-toi pour voir et créer tes items.', common: 'liste commune',
+    currentExo: 'Exercice en cours : 10.a « Room for Improvement »', currentSurvey: 'enquête : {title}',
+    'doc.app': 'Documentation', 'doc.course': 'Vademecum du cours', 'exo.current': 'exercice en cours',
+    'guide.title': "Comment faire l'exercice (dans l'ordre)",
+    'busy.login': 'Connexion et chargement des données…', 'busy.save': 'Enregistrement…', 'busy.delete': 'Suppression…',
+    'busy.survey': "Création de l'enquête…", 'busy.load': 'Chargement…',
+    autoCreated: 'Ajouté à la liste : {names}.', llmExists: '« {title} » existe déjà dans la liste commune (#{id}) : choisis-le dans ta réponse ou ta tâche.',
+    linkHint: 'Choisis dans la liste ou tape un nouveau nom : il sera ajouté automatiquement.',
+    mic: 'Dicter', micOn: 'Arrêter la dictée', micError: "Dictée impossible : autorise le micro dans ton navigateur (Chrome ou Edge).",
+    'err.participant': "Participant introuvable : reconnecte-toi.",
     title: 'Titre', edit: 'Modifier', del: 'Supprimer', save: 'Enregistrer', create: 'Créer', cancel: 'Annuler',
     none: 'Aucun item.', readOnly: 'lecture seule', connected: 'connecté', ownerOnly: "Seul l'auteur de cet item peut le modifier",
     newTitle: 'Nouveau : {label}', editTitle: 'Modifier « {title} »', created: 'Item créé.', updated: 'Item modifié.',
@@ -257,7 +314,18 @@ const I18N = {
     'survey.noRelated': 'No related exercise.',
     'exo.col': 'Exercise', 'exo.author': 'Author', 'exo.status': 'Status', 'exo.done': '✓ done',
     'exo.todo': 'to do', 'exo.open': 'Open the exercise', 'exo.markedDone': 'Exercise 10.a marked as done for the current inquiry.',
-    new: '+ New', onlyMine: 'Only the items of exercise 10.a are shown.',
+    new: '+ New', onlyMine: 'Only your own items of exercise 10.a are shown.',
+    onlyMineLLM: 'List shared by all exercises: one item per model. You can only edit the ones you added.',
+    loginToSee: 'Log in to see and create your items.', common: 'shared list',
+    currentExo: 'Current exercise: 10.a “Room for Improvement”', currentSurvey: 'inquiry: {title}',
+    'doc.app': 'Documentation', 'doc.course': 'Course vademecum', 'exo.current': 'current exercise',
+    'guide.title': 'How to do the exercise (in order)',
+    'busy.login': 'Logging in and loading data…', 'busy.save': 'Saving…', 'busy.delete': 'Deleting…',
+    'busy.survey': 'Creating the inquiry…', 'busy.load': 'Loading…',
+    autoCreated: 'Added to the list: {names}.', llmExists: '“{title}” is already in the shared list (#{id}): pick it in your output or task.',
+    linkHint: 'Pick from the list or type a new name: it will be added automatically.',
+    mic: 'Dictate', micOn: 'Stop dictation', micError: 'Dictation unavailable: allow the microphone in your browser (Chrome or Edge).',
+    'err.participant': 'Participant not found: please log in again.',
     title: 'Title', edit: 'Edit', del: 'Delete', save: 'Save', create: 'Create', cancel: 'Cancel',
     none: 'No item.', readOnly: 'read-only', connected: 'connected', ownerOnly: 'Only the author of this item can edit it',
     newTitle: 'New: {label}', editTitle: 'Edit “{title}”', created: 'Item created.', updated: 'Item updated.',
@@ -276,6 +344,26 @@ const I18N = {
     'err.gateway': 'The login gateway does not respond. Please try again later.'
   }
 };
+const GUIDE = {
+  fr: [
+    "<strong>Connecte-toi</strong> : <em>Local</em> avec ton email Omeka et ta clé API, ou avec le <em>CAS Paris 8</em> / GitHub.",
+    "<strong>Enquête</strong> (en bas de la page) : choisis ton enquête ou crée-en une. Si tu n'en as pas, elle est créée automatiquement à ton premier enregistrement.",
+    "<strong>1. Modèle</strong> : vérifie que le LLM que tu as utilisé est dans la liste commune (ChatGPT, Claude, Mistral…). Sinon, ajoute-le.",
+    "<strong>2. Prompt</strong> : colle le texte que tu as envoyé au modèle.",
+    "<strong>3. Réponse LLM</strong> : colle la réponse, puis explique le <em>problème</em>, sa <em>cause</em> et l'<em>amélioration</em> possible. 🎤 Tu peux dicter les textes.",
+    "<strong>4. Tâche</strong> : décris la tâche et relie le modèle, le prompt et la réponse (choisis dans la liste ou tape un nom : il est ajouté automatiquement).",
+    "L'exercice 10.a passe à <strong>✓ fait</strong> dans ton enquête. Continue avec un autre exercice grâce aux liens « Ouvrir l'exercice »."
+  ],
+  en: [
+    "<strong>Log in</strong>: <em>Local</em> with your Omeka email and API key, or with <em>CAS Paris 8</em> / GitHub.",
+    "<strong>Inquiry</strong> (bottom of the page): pick your inquiry or create one. If you have none, it is created automatically when you first save.",
+    "<strong>1. Model</strong>: check that the LLM you used is in the shared list (ChatGPT, Claude, Mistral…). Otherwise, add it.",
+    "<strong>2. Prompt</strong>: paste the text you sent to the model.",
+    "<strong>3. LLM output</strong>: paste the output, then explain the <em>problem</em>, its <em>cause</em> and the possible <em>improvement</em>. 🎤 You can dictate the texts.",
+    "<strong>4. Task</strong>: describe the task and link the model, prompt and output (pick from the list or type a name: it is added automatically).",
+    "Exercise 10.a becomes <strong>✓ done</strong> in your inquiry. Go on with another exercise using the “Open the exercise” links."
+  ]
+};
 const prefs = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} }
@@ -292,13 +380,17 @@ function applyI18n() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.getElementById('langBtn').textContent = lang === 'fr' ? 'EN' : 'FR';
+  document.getElementById('guideSteps').innerHTML = GUIDE[lang].map(s => `<li>${s}</li>`).join('');
+  if (typeof renderCurrentExo === 'function') renderCurrentExo();
 }
 
 const state = {
   api: DEFAULT_API, keyId: '', keyCred: '', readOnly: true, visitor: null,
   userId: null, userName: '',   // compte Omeka connecté (propriétaire des items modifiables)
   classes: {},      // label -> { id, template }
-  current: 'Tache',
+  current: 'LLM',
+  common: {},       // label -> items communs à tous les exercices (un par nom)
+  values: {},       // terme -> valeurs déjà utilisées dans la base (autocomplétion)
   properties: {},   // id -> { term, label }
   items: {}         // label -> [items]
 };
@@ -403,16 +495,55 @@ function propId(term) {
 }
 function porteSurId() { return propId('artinq:porteSur'); }
 
+/* Nom normalisé : « Chat GPT », « chatgpt » et « ChatGPT » désignent le même modèle */
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+/* Un seul item par nom : le plus ancien (identifiant le plus petit) */
+function uniqueByTitle(items) {
+  const byName = new Map();
+  [...items].sort((a, b) => a['o:id'] - b['o:id']).forEach(it => {
+    const k = norm(it['o:title']);
+    if (k && !byName.has(k)) byName.set(k, it);
+  });
+  return [...byName.values()].sort((a, b) => a['o:title'].localeCompare(b['o:title']));
+}
+/* Valeurs déjà saisies pour un champ dans toute la base (autocomplétion) */
+function valuesOf(items, term) {
+  const seen = new Map();
+  items.forEach(it => (it[term] || []).forEach(v => {
+    const val = (v['@value'] || '').trim();
+    if (val && !seen.has(norm(val))) seen.set(norm(val), val);
+  }));
+  return [...seen.values()].sort((a, b) => a.localeCompare(b));
+}
+/* Item du participant connecté (compte Omeka, ou créateur pour un visiteur CAS) */
+function isMine(it) {
+  if (!it || state.readOnly) return false;
+  if (state.visitor) return (it['dcterms:creator'] || []).some(v => v['@value'] === state.visitor.creator);
+  return state.userId !== null && !!it['o:owner'] && it['o:owner']['o:id'] === state.userId;
+}
+
 async function loadItems() {
   const pid = porteSurId();
-  await Promise.all(CLASSES.map(async label => {
-    state.items[label] = await api('GET', '/items', {
-      params: {
-        resource_class_id: state.classes[label].id, per_page: 200, sort_by: 'id',
-        'property[0][property]': pid, 'property[0][type]': 'res', 'property[0][text]': EXERCICE_ID
-      }
-    });
-  }));
+  const all = label => api('GET', '/items', { params: { resource_class_id: state.classes[label].id, per_page: 500, sort_by: 'id' } });
+  const [llms, taches, ...own] = await Promise.all([
+    all('LLM'), all('Tache'),
+    ...CLASSES.filter(c => !COMMON.includes(c)).map(label => api('GET', '/items', { params: {
+      resource_class_id: state.classes[label].id, per_page: 500, sort_by: 'id',
+      'property[0][property]': pid, 'property[0][type]': 'res', 'property[0][text]': EXERCICE_ID
+    } }))
+  ]);
+  // Tâches, prompts, réponses : seulement les items du participant connecté
+  CLASSES.filter(c => !COMMON.includes(c)).forEach((label, i) => { state.items[label] = (own[i] || []).filter(isMine); });
+  // Modèles : liste commune à tous les exercices (un par nom), plus ses propres doublons pour pouvoir les supprimer
+  state.common.LLM = uniqueByTitle(llms || []);
+  const ids = new Set(state.common.LLM.map(it => it['o:id']));
+  state.items.LLM = [...state.common.LLM, ...(llms || []).filter(it => isMine(it) && !ids.has(it['o:id']))];
+  state.values = {
+    'dcterms:type': valuesOf(taches || [], 'dcterms:type'),
+    'artinq:fournisseur': valuesOf(llms || [], 'artinq:fournisseur'),
+    'artinq:version': valuesOf(llms || [], 'artinq:version'),
+    'LLM:dcterms:title': state.common.LLM.map(it => it['o:title'])
+  };
 }
 
 /* =====================================================================
@@ -481,6 +612,16 @@ async function loadSurvey() {
     .sort((a, b) => exoNum(a['o:title']) - exoNum(b['o:title']));
   survey.related = (exo10['dcterms:relation'] || []).filter(v => v.value_resource_id && !EXOS_SANS_PAGE.includes(v.value_resource_id));
   survey.participant = await findOrCreateParticipant();
+  // Vérifie que le participant existe bien dans la base avant d'utiliser son identifiant
+  if (survey.participant && !survey.participant.cannotCreate) {
+    const pid = survey.participant['o:id'];
+    const check = pid ? await api('GET', `/items/${pid}`).catch(() => null) : null;
+    if (!check || !(check['@type'] || []).includes('artinq:Participant')) throw new Error(t('err.participant'));
+    survey.participant = check;
+    // ?participant= transmis par un autre exercice : utilisé seulement s'il désigne la même personne
+    const fromUrl = store.get('participantParam');
+    if (fromUrl && fromUrl !== String(pid)) console.info(`Participant ${fromUrl} (adresse) ≠ ${pid} (connexion) : ${pid} est utilisé.`);
+  }
   if (survey.participant && !survey.participant.cannotCreate) {
     survey.surveys = await api('GET', '/items', { params: {
       resource_class_id: state.surveyClasses.Enquete, per_page: 100, sort_by: 'id', sort_order: 'desc',
@@ -513,11 +654,17 @@ function exerciseLink(ex) {
   return `<a class="exo-link" href="${esc(u)}" target="_blank" rel="noopener">${t('exo.open')}</a>`;
 }
 
+function renderCurrentExo() {
+  $('currentExo').textContent = t('currentExo') +
+    (survey.current ? ' · ' + t('currentSurvey', { title: survey.current['o:title'] }) : '');
+}
+
 function renderSurvey() {
   const p = survey.participant;
+  renderCurrentExo();
   $('participantLabel').textContent = !p ? t('survey.noParticipant')
     : p.cannotCreate ? t('survey.cannotCreate')
-    : t('survey.participant', { name: p['o:title'] });
+    : t('survey.participant', { name: `${p['o:title']} (#${p['o:id']})` });
   $('surveySelect').innerHTML = survey.surveys.length
     ? survey.surveys.map(s => `<option value="${s['o:id']}" ${survey.current && s['o:id'] === survey.current['o:id'] ? 'selected' : ''}>${esc(s['o:title'])}</option>`).join('')
     : `<option value="">${esc(t('survey.none'))}</option>`;
@@ -527,7 +674,8 @@ function renderSurvey() {
     survey.exercises.map(ex => {
       const done = survey.done.has(ex['o:id']);
       const author = ((ex['bibo:editor'] || [])[0] || {})['@value'] || '';
-      return `<tr><td>${esc(ex['o:title'])}</td><td>${esc(author)}</td>
+      const cur = ex['o:id'] === EXERCICE_ID;
+      return `<tr${cur ? ' class="current"' : ''}><td>${esc(ex['o:title'])}${cur ? ` <span class="chip">${t('exo.current')}</span>` : ''}</td><td>${esc(author)}</td>
         <td class="${done ? 'status-done' : 'status-todo'}">${survey.current ? (done ? t('exo.done') : t('exo.todo')) : '—'}</td>
         <td class="actions">${exerciseLink(ex)}</td></tr>`;
     }).join('');
@@ -541,6 +689,7 @@ function renderSurvey() {
 
 async function createSurvey() {
   const p = survey.participant;
+  if (!p || p.cannotCreate || !p['o:id']) throw new Error(t('err.participant'));
   const name = state.userName || store.get('userName') || p['o:title'];
   const s = await api('POST', '/items', { body: {
     'o:is_public': true,
@@ -555,8 +704,9 @@ async function createSurvey() {
 
 /* Enregistre l'exercice 10.a comme fait dans l'enquête en cours (une seule passation par enquête) */
 async function markDone() {
-  if (state.readOnly || !survey.current || !survey.participant || survey.participant.cannotCreate) return;
-  if (survey.done.has(EXERCICE_ID)) return;
+  if (state.readOnly || !survey.participant || survey.participant.cannotCreate) return false;
+  if (!survey.current) await createSurvey();   // pas encore d'enquête : elle est créée automatiquement
+  if (survey.done.has(EXERCICE_ID)) return false;
   await api('POST', '/items', { body: {
     'o:is_public': true,
     'o:resource_class': { 'o:id': state.surveyClasses.Passation },
@@ -566,7 +716,8 @@ async function markDone() {
     'dcterms:isPartOf': [res('dcterms:isPartOf', survey.current['o:id'])],
     'artinq:date': [lit('artinq:date', today())]
   } });
-  survey.done.add(EXERCICE_ID); renderSurvey(); flash(t('exo.markedDone'));
+  survey.done.add(EXERCICE_ID); renderSurvey();
+  return true;
 }
 
 /* =====================================================================
@@ -580,6 +731,14 @@ function flash(text, type = 'ok', ms) {
   m.className = `msg show ${type}`;
   clearTimeout(flash.t);
   flash.t = setTimeout(() => m.className = 'msg', ms || (type === 'err' ? 9000 : 3500));
+}
+
+/* Fenêtre d'attente pour les traitements longs (bloque aussi les doubles clics) */
+let busyCount = 0;
+async function withBusy(text, fn) {
+  busyCount++; $('busyText').textContent = text; $('busy').classList.add('show');
+  try { return await fn(); }
+  finally { if (--busyCount === 0) $('busy').classList.remove('show'); }
 }
 
 function esc(s) {
@@ -609,17 +768,15 @@ function valueText(v) {
 }
 
 function renderTabs() {
-  $('tabs').innerHTML = CLASSES.map(c =>
-    `<button role="tab" aria-selected="${c === state.current}" data-tab="${c}">${classLabel(c)}
+  $('tabs').innerHTML = CLASSES.map((c, i) =>
+    `<button role="tab" aria-selected="${c === state.current}" data-tab="${c}">${i + 1}. ${classLabel(c)}
        <span class="chip">${(state.items[c] || []).length}</span></button>`).join('');
 }
 
 /* Seul le propriétaire d'un item (le compte Omeka connecté) peut le modifier ou le supprimer */
 function canEdit(it) {
-  if (!it || state.readOnly) return false;
   // Visiteur CAS : ses items portent son identité dans dcterms:creator (fixée par write.php)
-  if (state.visitor) return (it['dcterms:creator'] || []).some(v => v['@value'] === state.visitor.creator);
-  return state.userId !== null && !!it['o:owner'] && it['o:owner']['o:id'] === state.userId;
+  return isMine(it);
 }
 function findItem(id) {
   return Object.values(state.items).flat().find(it => String(it['o:id']) === String(id));
@@ -631,6 +788,7 @@ function renderList() {
   const fields = templateFields(label).filter(f => f.term !== 'dcterms:title');
   $('listTitle').textContent = classLabel(label);
   $('newBtn').disabled = state.readOnly;
+  $('listHint').textContent = state.readOnly ? t('loginToSee') : COMMON.includes(label) ? t('onlyMineLLM') : t('onlyMine');
   const items = state.items[label] || [];
   const head = `<tr><th>#</th><th>${t('title')}</th>${fields.map(f => `<th>${esc(f.label)}</th>`).join('')}<th></th></tr>`;
   const rows = items.map(it => `<tr>
@@ -640,7 +798,7 @@ function renderList() {
       <td class="actions">${canEdit(it)
         ? `<button data-edit="${it['o:id']}">${t('edit')}</button>
         <button class="danger" data-del="${it['o:id']}">${t('del')}</button>`
-        : `<span class="hint" title="${esc(t('ownerOnly'))}">${esc((it['o:owner'] && it['o:owner']['o:name']) || t('readOnly'))}</span>`}
+        : `<span class="hint" title="${esc(t('ownerOnly'))}">${COMMON.includes(label) ? t('common') : t('readOnly')}</span>`}
       </td></tr>`).join('');
   $('listTable').innerHTML = head + (rows || `<tr><td colspan="${fields.length + 3}" class="hint">${t('none')}</td></tr>`);
 }
@@ -649,13 +807,15 @@ function renderList() {
 const LINK_TARGET = { 'artinq:utiliseLLM': 'LLM', 'artinq:produitePar': 'LLM',
   'artinq:aPourPrompt': 'Prompt', 'artinq:produitReponse': 'ReponseLLM' };
 
-function itemOptions(selectedId, term) {
-  const targets = LINK_TARGET[term] ? [LINK_TARGET[term]] : CLASSES;
-  return '<option value="">—</option>' + targets.map(c =>
-    `<optgroup label="${classLabel(c)}">${(state.items[c] || []).map(it =>
-      `<option value="${it['o:id']}" ${it['o:id'] == selectedId ? 'selected' : ''}>${esc(it['o:title'])}</option>`).join('')}</optgroup>`
-  ).join('');
+/* Items proposés pour un lien : liste commune pour les modèles, ses propres items sinon */
+function linkCandidates(term) {
+  const c = LINK_TARGET[term];
+  return c ? (COMMON.includes(c) ? state.common[c] : state.items[c]) || [] : [];
 }
+function datalist(id, values) {
+  return `<datalist id="${id}">${values.map(v => `<option value="${esc(v)}"></option>`).join('')}</datalist>`;
+}
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 function openForm(item = null) {
   state.editing = item;
@@ -666,9 +826,21 @@ function openForm(item = null) {
     const cur = item && item[f.term] && item[f.term][0];
     const req = f.required ? ' required' : '';
     const star = f.required ? ' <span class="req">*</span>' : '';
-    const input = f.isItem
-      ? `<select id="f_${f.id}" name="p_${f.id}"${req}>${itemOptions(cur && cur.value_resource_id, f.term)}</select>`
-      : `<textarea id="f_${f.id}" name="p_${f.id}"${req}>${esc(cur ? cur['@value'] : '')}</textarea>`;
+    let input;
+    if (f.isItem) {
+      // Lien vers un autre item : autocomplétion ; un nom inconnu crée l'item à l'enregistrement
+      const titles = linkCandidates(f.term).map(it => it['o:title']);
+      input = `<input id="f_${f.id}" name="p_${f.id}" list="dl_${f.id}" autocomplete="off"${req}
+          value="${esc(cur ? cur.display_title || '' : '')}" placeholder="${esc(t('linkHint'))}">${datalist(`dl_${f.id}`, titles)}`;
+    } else if (SHORT.includes(f.term)) {
+      const values = state.values[f.term] || (f.term === 'dcterms:title' && label === 'LLM' ? state.values['LLM:dcterms:title'] : []);
+      input = `<input id="f_${f.id}" name="p_${f.id}" list="dl_${f.id}" autocomplete="off"${req}
+          value="${esc(cur ? cur['@value'] : '')}">${datalist(`dl_${f.id}`, values || [])}`;
+    } else {
+      // Texte libre : dictée vocale si le navigateur la permet (Chrome, Edge)
+      input = `<div class="field"><textarea id="f_${f.id}" name="p_${f.id}"${req}>${esc(cur ? cur['@value'] : '')}</textarea>${SR
+        ? `<button type="button" class="mic" data-mic="f_${f.id}" title="${esc(t('mic'))}" aria-label="${esc(t('mic'))}">🎤</button>` : ''}</div>`;
+    }
     return `<label for="f_${f.id}">${esc(f.label)}${star} <span class="hint">(${f.term})</span></label>${input}`;
   }).join('') + `<div class="row"><button class="primary" type="submit">${item ? t('save') : t('create')}</button>
       <button type="button" id="cancelBtn">${t('cancel')}</button></div>`;
@@ -680,8 +852,25 @@ function openForm(item = null) {
 
 function closeForm() { $('formPanel').classList.add('hidden'); }
 
+/* Lien saisi en texte → identifiant de l'item ; s'il n'existe pas, il est créé (une seule fois) */
+async function resolveLink(term, text, created) {
+  const target = LINK_TARGET[term];
+  const found = linkCandidates(term).find(it => norm(it['o:title']) === norm(text));
+  if (found) return found['o:id'];
+  const it = await api('POST', '/items', { body: {
+    'o:is_public': true,
+    'o:resource_class': { 'o:id': state.classes[target].id },
+    'o:resource_template': { 'o:id': state.classes[target].template['o:id'] },
+    'dcterms:title': [lit('dcterms:title', text)],
+    'artinq:porteSur': [{ type: 'resource:item', property_id: porteSurId(), value_resource_id: EXERCICE_ID }]
+  } });
+  (COMMON.includes(target) ? state.common[target] : state.items[target]).push(it);
+  created.push(text);
+  return it['o:id'];
+}
+
 /* Construit le JSON attendu par Omeka S à partir du formulaire */
-function buildPayload(form) {
+async function buildPayload(form, created = []) {
   const label = state.current;
   const payload = {
     'o:is_public': true,
@@ -704,7 +893,7 @@ function buildPayload(form) {
     const v = form.elements[`p_${f.id}`].value.trim();
     if (!v) continue;
     payload[f.term] = [f.isItem
-      ? { type: 'resource:item', property_id: f.id, value_resource_id: Number(v) }
+      ? { type: 'resource:item', property_id: f.id, value_resource_id: await resolveLink(f.term, v, created) }
       : { type: 'literal', property_id: f.id, '@value': v }];
   }
   return payload;
@@ -718,21 +907,34 @@ async function refresh() { await loadItems(); renderList(); }
 $('itemForm').addEventListener('submit', async e => {
   e.preventDefault();
   const id = e.target.dataset.id;
-  try {
-    const body = buildPayload(e.target);
-    if (id) await api('PUT', `/items/${id}`, { body });   // UPDATE
-    else await api('POST', '/items', { body });           // CREATE
-    closeForm();
-    await refresh();
-    flash(id ? t('updated') : t('created'));
-    if (!id) await markDone().catch(err => flash(err.message, 'err'));   // l'exercice 10.a devient « fait » dans l'enquête en cours
-  } catch (err) { flash(err.message, 'err'); }
+  // Liste commune des modèles : pas de deuxième « ChatGPT » (même nom, même écrit autrement)
+  if (state.current === 'LLM') {
+    const title = (e.target.querySelector('input[name]') || {}).value || '';
+    const dup = state.common.LLM.find(it => norm(it['o:title']) === norm(title) && String(it['o:id']) !== String(id));
+    if (dup) { flash(t('llmExists', { title: dup['o:title'], id: dup['o:id'] }), 'err', 9000); return; }
+  }
+  await withBusy(t('busy.save'), async () => {
+    try {
+      const created = [];
+      const body = await buildPayload(e.target, created);
+      if (id) await api('PUT', `/items/${id}`, { body });   // UPDATE
+      else await api('POST', '/items', { body });           // CREATE
+      closeForm();
+      await refresh();
+      // l'exercice 10.a devient « fait » dans l'enquête en cours
+      const marked = id ? false : await markDone().catch(err => { flash(err.message, 'err'); return null; });
+      if (marked === null) return;
+      flash([id ? t('updated') : t('created'), created.length ? t('autoCreated', { names: created.join(', ') }) : '',
+             marked ? t('exo.markedDone') : ''].filter(Boolean).join(' '), 'ok', 7000);
+    } catch (err) { flash(err.message, 'err'); }
+  });
 });
 
 document.addEventListener('click', async e => {
   const btn = e.target.closest('button');
   if (!btn) return;
   if (btn.dataset.tab) { state.current = btn.dataset.tab; closeForm(); renderList(); }
+  if (btn.dataset.mic) toggleMic(btn);
   if (btn.dataset.edit) {                                                  // READ (un item)
     try {
       const it = await api('GET', `/items/${btn.dataset.edit}`);
@@ -744,20 +946,40 @@ document.addEventListener('click', async e => {
   if (btn.dataset.del) {                                                   // DELETE
     if (!canEdit(findItem(btn.dataset.del))) { flash(t('onlyDelOwn'), 'err'); return; }
     if (!confirm(t('confirmDel', { id: btn.dataset.del }))) return;
-    try { await api('DELETE', `/items/${btn.dataset.del}`); await refresh(); flash(t('deleted')); }
-    catch (err) { flash(err.message, 'err'); }
+    await withBusy(t('busy.delete'), async () => {
+      try { await api('DELETE', `/items/${btn.dataset.del}`); await refresh(); flash(t('deleted')); }
+      catch (err) { flash(err.message, 'err'); }
+    });
   }
 });
 
 $('newBtn').onclick = () => openForm();
 
+/* Dictée vocale (Web Speech API) : le texte dicté s'ajoute au champ */
+let recog = null;
+function toggleMic(btn) {
+  if (recog) { recog.stop(); return; }
+  const field = $(btn.dataset.mic);
+  recog = new SR();
+  recog.lang = lang === 'fr' ? 'fr-FR' : 'en-US';
+  recog.continuous = true; recog.interimResults = false;
+  recog.onresult = ev => {
+    for (let i = ev.resultIndex; i < ev.results.length; i++)
+      if (ev.results[i].isFinal) field.value = (field.value.trim() ? field.value.trimEnd() + ' ' : '') + ev.results[i][0].transcript.trim();
+  };
+  recog.onerror = () => flash(t('micError'), 'err');
+  recog.onend = () => { btn.classList.remove('on'); btn.title = t('mic'); recog = null; };
+  btn.classList.add('on'); btn.title = t('micOn');
+  recog.start();
+}
+
 /* Enquête : changement d'enquête en cours, création d'une enquête */
-$('surveySelect').onchange = async e => {
+$('surveySelect').onchange = e => withBusy(t('busy.load'), async () => {
   survey.current = survey.surveys.find(s => String(s['o:id']) === e.target.value) || null;
   try { await loadDone(); } catch (err) { flash(err.message, 'err'); }
   renderSurvey();
-};
-$('newSurveyBtn').onclick = () => createSurvey().catch(err => flash(err.message, 'err'));
+});
+$('newSurveyBtn').onclick = () => withBusy(t('busy.survey'), () => createSurvey().catch(err => flash(err.message, 'err')));
 
 /* Changement de langue : français / anglais */
 $('langBtn').onclick = () => {
@@ -925,7 +1147,10 @@ function updateUserLabel() {
   $('userLabel').textContent = (who ? who + ' · ' : '') + (state.readOnly ? t('readOnly') : t('connected'));
 }
 
-async function start(readOnly, visitorToken = null) {
+function start(readOnly, visitorToken = null) {
+  return withBusy(t('busy.login'), () => startNow(readOnly, visitorToken));
+}
+async function startNow(readOnly, visitorToken = null) {
   state.api = $('apiUrl').value.trim() || DEFAULT_API;
   state.keyId = readOnly || visitorToken ? '' : $('keyId').value.trim();
   state.keyCred = readOnly || visitorToken ? '' : $('keyCred').value.trim();
@@ -993,6 +1218,7 @@ $('gatewayUrl').value = store.get('gateway') || DEFAULT_GATEWAY;
 applyI18n();
 const qs = new URLSearchParams(location.search);
 if (qs.get('enquete')) store.set('survey', qs.get('enquete'));   // lien depuis un autre exercice de l'enquête
+if (qs.get('participant')) store.set('participantParam', qs.get('participant'));
 if (qs.has('code') && qs.get('state') && qs.get('state') === store.get('oauthState')) {
   history.replaceState(null, '', PAGE_URL);
   store.set('oauthState', '');

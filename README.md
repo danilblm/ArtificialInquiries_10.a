@@ -45,14 +45,40 @@ L'interface est disponible en **français** et en **anglais** (bouton FR / EN en
 
 | Classe (vocabulaire commun) | Anglais | Modèle de ressource |
 |---|---|---|
-| `artinq:Tache` | Task | Artificial Inquiries – Tâche |
 | `artinq:LLM` | Language model | Artificial Inquiries – Modèle de langage (LLM) |
 | `artinq:Prompt` | Prompt | Artificial Inquiries – Prompt |
 | `artinq:ReponseLLM` | LLM output | Artificial Inquiries – Réponse d'un LLM |
+| `artinq:Tache` | Task | Artificial Inquiries – Tâche |
 
 Chaque item créé par l'application est relié à l'item « Exercice 10.a »
 (`artinq:porteSur`) : seuls ces items sont affichés. Les modèles sont dans
 le dossier `resource-template/`.
+
+### Comment faire l'exercice (dans l'ordre)
+
+Le guide est affiché en haut de l'application :
+
+1. **Se connecter** (Local avec sa clé API, CAS Paris 8 ou GitHub).
+2. **Enquête** : choisir ou créer son enquête (créée automatiquement au premier enregistrement si besoin).
+3. **1. Modèle** : choisir le LLM utilisé dans la liste commune, ou l'ajouter.
+4. **2. Prompt** : coller le texte envoyé au modèle.
+5. **3. Réponse LLM** : coller la réponse, puis décrire le problème, la cause et l'amélioration.
+6. **4. Tâche** : décrire la tâche et la relier au modèle, au prompt et à la réponse.
+7. L'exercice 10.a passe à **✓ fait** dans l'enquête ; les liens « Ouvrir l'exercice » mènent aux autres exercices.
+
+### Ergonomie
+
+- **Autocomplétion** sur les liens (modèle, prompt, réponse) et sur les champs courts (type de tâche,
+  fournisseur, version) : un nom inconnu crée l'item automatiquement à l'enregistrement.
+- **Liste commune des modèles** : un seul item par modèle pour tous les exercices (« Chat GPT »,
+  « chatgpt » et « ChatGPT » désignent le même item ; un doublon est refusé).
+- **Seulement ses items** : une fois connecté, chacun ne voit que ses propres tâches, prompts et réponses,
+  et ne peut modifier ou supprimer que les siens.
+- **Fenêtre d'attente** pendant les traitements longs (connexion, enregistrement, suppression, enquête).
+- **Exercice en cours** et enquête en cours affichés en haut ; liens vers la documentation et le vademecum.
+- **Dictée vocale** 🎤 dans les champs de texte libre (Chrome, Edge).
+- **Participant vérifié** dans la base avant d'utiliser son identifiant (`?participant=` n'est utilisé
+  que s'il correspond à la personne connectée).
 
 ### Se connecter
 
@@ -70,7 +96,7 @@ que ses propres items**.
 ### Tester le CRUD
 
 1. Se connecter en **Local** avec son email Omeka et sa clé API.
-2. **Create** : choisir un onglet (Tâche, LLM, Prompt, Réponse LLM) → « + Nouveau » → remplir → « Créer ».
+2. **Create** : choisir un onglet (Modèle, Prompt, Réponse LLM, Tâche) → « + Nouveau » → remplir → « Créer ».
 3. **Read** : l'item apparaît dans la liste.
 4. **Update** : « Modifier » → changer un champ → « Enregistrer ».
 5. **Delete** : « Supprimer » → confirmer.
