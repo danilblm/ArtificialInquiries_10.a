@@ -553,7 +553,7 @@ function valuesOf(items, term) {
   const seen = new Map();
   items.forEach(it => (it[term] || []).forEach(v => {
     const val = (v['@value'] || '').trim();
-    if (val && !seen.has(norm(val))) seen.set(norm(val), val);
+    if (val && !isJunk(val) && !seen.has(norm(val))) seen.set(norm(val), val);
   }));
   return [...seen.values()].sort((a, b) => a.localeCompare(b));
 }
