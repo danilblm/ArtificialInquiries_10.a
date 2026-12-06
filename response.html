@@ -73,8 +73,14 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   /* Dictée vocale */
   .field { position: relative; }
-  .field textarea { padding-right: 52px; }
-  .mic { position: absolute; right: 6px; top: 6px; padding: 2px 8px; }
+  .field textarea { padding-right: 40px; }
+  .mic { position: absolute; right: 4px; top: 2px; padding: 0 6px; font-size: 13px; }
+  /* Formulaire compact : champs les plus petits possible, les textes s'agrandissent en écrivant */
+  #itemForm { max-width: 560px; }
+  #itemForm label { font-size: 12px; margin: 6px 0 2px; }
+  #itemForm input, #itemForm textarea { padding: 3px 8px; font-size: 13px; }
+  #itemForm textarea { display: block; min-height: 28px; height: 28px; overflow: hidden; resize: none; }
+  #itemForm .row { margin-top: 10px; }
   .mic.on { background: var(--danger); color: #fff; border-color: var(--danger); }
   /* Exercice en cours, guide, liens de documentation */
   .current-exo { display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 99px;
@@ -876,17 +882,22 @@ function openForm(item = null) {
           value="${esc(cur ? cur['@value'] : '')}">${datalist(`dl_${f.id}`, values || [])}`;
     } else {
       // Texte libre : dictée vocale si le navigateur la permet (Chrome, Edge)
-      input = `<div class="field"><textarea id="f_${f.id}" name="p_${f.id}"${req}>${esc(cur ? cur['@value'] : '')}</textarea>${SR
+      input = `<div class="field"><textarea id="f_${f.id}" name="p_${f.id}" rows="1"${req}>${esc(cur ? cur['@value'] : '')}</textarea>${SR
         ? `<button type="button" class="mic" data-mic="f_${f.id}" title="${esc(t('mic'))}" aria-label="${esc(t('mic'))}">🎤</button>` : ''}</div>`;
     }
-    return `<label for="f_${f.id}">${esc(f.label)}${star} <span class="hint">(${f.term})</span></label>${input}`;
+    return `<label for="f_${f.id}">${esc(f.label)}${star} </label>${input}`;
   }).join('') + `<div class="row"><button class="primary" type="submit">${item ? t('save') : t('create')}</button>
       <button type="button" id="cancelBtn">${t('cancel')}</button></div>`;
   $('itemForm').dataset.id = item ? item['o:id'] : '';
   $('formPanel').classList.remove('hidden');
+  $('itemForm').querySelectorAll('textarea').forEach(grow);
   $('cancelBtn').onclick = closeForm;
   $('formPanel').scrollIntoView({ behavior: 'smooth' });
 }
+
+/* Zone de texte : une ligne au départ, elle s'agrandit avec le texte */
+function grow(el) { el.style.height = 'auto'; el.style.height = Math.max(28, el.scrollHeight + 2) + 'px'; }
+document.addEventListener('input', e => { if (e.target.matches && e.target.matches('#itemForm textarea')) grow(e.target); });
 
 function closeForm() { $('formPanel').classList.add('hidden'); }
 
@@ -1063,6 +1074,7 @@ function toggleMic(btn) {
   recog.onresult = ev => {
     for (let i = ev.resultIndex; i < ev.results.length; i++)
       if (ev.results[i].isFinal) field.value = (field.value.trim() ? field.value.trimEnd() + ' ' : '') + ev.results[i][0].transcript.trim();
+    grow(field);
   };
   recog.onerror = () => flash(t('micError'), 'err');
   recog.onend = () => { btn.classList.remove('on'); btn.title = t('mic'); recog = null; };
