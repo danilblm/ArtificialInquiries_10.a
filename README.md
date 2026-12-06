@@ -47,24 +47,24 @@ L'interface est disponible en **français** et en **anglais** (bouton FR / EN en
 |---|---|---|
 | `artinq:LLM` | Language model | Artificial Inquiries – Modèle de langage (LLM) |
 | `artinq:Prompt` | Prompt | Artificial Inquiries – Prompt |
-| `skos:Concept` | Concept | — (titre, `skos:prefLabel`, `skos:definition`, `skos:inScheme`) |
-| `artinq:ReponseLLM` | LLM output | Artificial Inquiries – Réponse d'un LLM (+ `dcterms:subject` → concepts) |
+| `artinq:ReponseLLM` | LLM output | Artificial Inquiries – Réponse d'un LLM |
 | `artinq:Tache` | Task | Artificial Inquiries – Tâche |
 
-#### Concepts SKOS : les types de problèmes
+#### Concepts SKOS (en arrière-plan)
 
-Les problèmes des réponses ne sont pas seulement écrits en texte libre : ils sont aussi classés
-avec un **thésaurus SKOS** commun, « Problèmes des LLM (Room for Improvement) »
-(`skos:ConceptScheme`, item #1055). Chaque concept (`skos:Concept`) a un libellé (`skos:prefLabel`),
-une définition (`skos:definition`) et appartient au thésaurus (`skos:inScheme`, `skos:hasTopConcept`) :
+L'utilisateur ne saisit aucun concept : à chaque enregistrement, l'application relie l'item
+(`dcterms:subject`, lien `resource:item`) à des concepts SKOS (`skos:Concept`, avec `skos:prefLabel`
+et `skos:inScheme`), retrouvés par leur nom ou créés automatiquement dans trois thésaurus
+(`skos:ConceptScheme`) :
 
-Hallucination · Réponse trop générale · Réponse incomplète · Hors sujet · Erreur de raisonnement ·
-Consigne mal comprise · Biais · Information obsolète · Refus injustifié
+| Thésaurus | Item | Concept relié |
+|---|---|---|
+| Modèles de langage (concepts) | #1068 | le modèle utilisé (tâche, réponse, modèle) : un seul concept par modèle, même s'il existe plusieurs items LLM du même nom |
+| Types de tâche | #1069 | le type de la tâche |
+| Problèmes des LLM (Room for Improvement) | #1055 | les types de problèmes reconnus dans le texte « problème rencontré » d'une réponse |
 
-Une réponse LLM est reliée à un ou plusieurs concepts par un **lien** (`dcterms:subject`, `resource:item`),
-pas par du texte. On peut ainsi retrouver toutes les réponses qui ont le même type de problème, quel que soit
-l'exercice. Le thésaurus est une liste commune : un seul concept par nom, et un nom inconnu tapé dans une
-réponse est ajouté automatiquement au thésaurus.
+On peut ainsi regrouper dans Omeka toutes les tâches et réponses d'un même modèle, d'un même type
+ou d'un même problème, quel que soit l'exercice.
 
 Chaque item créé par l'application est relié à l'item « Exercice 10.a »
 (`artinq:porteSur`) : seuls ces items sont affichés. Les modèles sont dans
@@ -78,17 +78,15 @@ Le guide est affiché en haut de l'application :
 2. **Enquête** : choisir ou créer son enquête (créée automatiquement au premier enregistrement si besoin).
 3. **1. Modèle** : choisir le LLM utilisé dans la liste commune, ou l'ajouter.
 4. **2. Prompt** : coller le texte envoyé au modèle.
-5. **3. Concepts (SKOS)** : consulter le thésaurus des types de problèmes, en ajouter un s'il manque.
-6. **4. Réponse LLM** : coller la réponse, décrire le problème, la cause et l'amélioration, puis choisir le ou les concepts du problème.
-7. **5. Tâche** : décrire la tâche et la relier au modèle, au prompt et à la réponse.
-8. L'exercice 10.a passe à **✓ fait** dans l'enquête ; les liens « Ouvrir l'exercice » mènent aux autres exercices.
+5. **3. Réponse LLM** : coller la réponse, puis décrire le problème, la cause et l'amélioration.
+6. **4. Tâche** : décrire la tâche et la relier au modèle, au prompt et à la réponse.
+7. L'exercice 10.a passe à **✓ fait** dans l'enquête ; les liens « Ouvrir l'exercice » mènent aux autres exercices.
 
 ### Ergonomie
 
 - **Autocomplétion** sur les liens (modèle, prompt, réponse) et sur les champs courts (type de tâche,
   fournisseur, version) : un nom inconnu crée l'item automatiquement à l'enregistrement.
-- **Thésaurus SKOS commun** des types de problèmes : plusieurs concepts par réponse (séparés par une
-  virgule, avec autocomplétion), et le nombre de ses réponses reliées à chaque concept.
+- **Concepts SKOS en arrière-plan** : rien à saisir, les concepts sont créés et reliés automatiquement.
 - **Liste commune des modèles** : seulement les vrais modèles, un seul item par modèle pour tous les
   exercices (« Chat GPT », « chatgpt » et « ChatGPT » désignent le même item, une faute de frappe comme
   « Clauded » est reconnue comme « Claude » ; un doublon est refusé). Les essais laissés dans la base
