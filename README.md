@@ -89,8 +89,10 @@ Le guide est affiché en haut de l'application :
   fournisseur, version) : un nom inconnu crée l'item automatiquement à l'enregistrement.
 - **Thésaurus SKOS commun** des types de problèmes : plusieurs concepts par réponse (séparés par une
   virgule, avec autocomplétion), et le nombre de ses réponses reliées à chaque concept.
-- **Liste commune des modèles** : un seul item par modèle pour tous les exercices (« Chat GPT »,
-  « chatgpt » et « ChatGPT » désignent le même item ; un doublon est refusé).
+- **Liste commune des modèles** : seulement les vrais modèles, un seul item par modèle pour tous les
+  exercices (« Chat GPT », « chatgpt » et « ChatGPT » désignent le même item, une faute de frappe comme
+  « Clauded » est reconnue comme « Claude » ; un doublon est refusé). Les essais laissés dans la base
+  (« test », « dfghdfgh ») ne sont pas affichés ; rien n'est supprimé de la base.
 - **Seulement ses items** : une fois connecté, chacun ne voit que ses propres tâches, prompts et réponses,
   et ne peut modifier ou supprimer que les siens.
 - **Fenêtre d'attente** pendant les traitements longs (connexion, enregistrement, suppression, enquête).

@@ -521,14 +521,31 @@ function porteSurId() { return propId('artinq:porteSur'); }
 
 /* Nom normalisé : « Chat GPT », « chatgpt » et « ChatGPT » désignent le même modèle */
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-/* Un seul item par nom : le plus ancien (identifiant le plus petit) */
+/* Même nom, à une faute de frappe près (« Clauded » = « Claude ») ; pas pour les versions (GPT-4 ≠ GPT-5) */
+function sameName(a, b) {
+  a = norm(a); b = norm(b);
+  if (a === b) return true;
+  if (/\d/.test(a + b) || Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, diff = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++diff > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return diff + (a.length - i) + (b.length - j) <= 1;
+}
+/* Essais laissés dans la base (« test », « dfghdfgh »…) : pas affichés dans les listes communes */
+function isJunk(title) {
+  const k = norm(title);
+  return !k || /^(test|essai|toto|azerty|qwerty|xxx)/.test(k) || /^[^aeiouy0-9]{5,}$/.test(k);
+}
+/* Un seul item par nom : le plus ancien (identifiant le plus petit) ; les essais sont écartés */
 function uniqueByTitle(items) {
-  const byName = new Map();
+  const kept = [];
   [...items].sort((a, b) => a['o:id'] - b['o:id']).forEach(it => {
-    const k = norm(it['o:title']);
-    if (k && !byName.has(k)) byName.set(k, it);
+    if (!isJunk(it['o:title']) && !kept.some(k => sameName(k['o:title'], it['o:title']))) kept.push(it);
   });
-  return [...byName.values()].sort((a, b) => a['o:title'].localeCompare(b['o:title']));
+  return kept.sort((a, b) => a['o:title'].localeCompare(b['o:title']));
 }
 /* Valeurs déjà saisies pour un champ dans toute la base (autocomplétion) */
 function valuesOf(items, term) {
@@ -559,9 +576,9 @@ async function loadItems() {
   // Tâches, prompts, réponses : seulement les items du participant connecté
   CLASSES.filter(c => !COMMON.includes(c)).forEach((label, i) => { state.items[label] = (own[i] || []).filter(isMine); });
   // Modèles : liste commune à tous les exercices (un par nom), plus ses propres doublons pour pouvoir les supprimer
+  // Modèles : seulement les vrais modèles, chacun une seule fois (ChatGPT, Claude, Gemini, Mistral…)
   state.common.LLM = uniqueByTitle(llms || []);
-  const ids = new Set(state.common.LLM.map(it => it['o:id']));
-  state.items.LLM = [...state.common.LLM, ...(llms || []).filter(it => isMine(it) && !ids.has(it['o:id']))];
+  state.items.LLM = state.common.LLM;
   // Concepts SKOS : thésaurus commun (un par nom), plus ses propres doublons
   state.common.Concept = uniqueByTitle(concepts || []);
   const cids = new Set(state.common.Concept.map(it => it['o:id']));
@@ -901,7 +918,7 @@ function closeForm() { $('formPanel').classList.add('hidden'); }
 /* Lien saisi en texte → identifiant de l'item ; s'il n'existe pas, il est créé (une seule fois) */
 async function resolveLink(term, text, created) {
   const target = LINK_TARGET[term];
-  const found = linkCandidates(term).find(it => norm(it['o:title']) === norm(text));
+  const found = linkCandidates(term).find(it => sameName(it['o:title'], text));
   if (found) return found['o:id'];
   const it = await api('POST', '/items', { body: {
     'o:is_public': true,
@@ -972,7 +989,7 @@ $('itemForm').addEventListener('submit', async e => {
   // Liste commune des modèles : pas de deuxième « ChatGPT » (même nom, même écrit autrement)
   if (COMMON.includes(state.current)) {
     const title = (e.target.querySelector('input[name]') || {}).value || '';
-    const dup = state.common[state.current].find(it => norm(it['o:title']) === norm(title) && String(it['o:id']) !== String(id));
+    const dup = state.common[state.current].find(it => sameName(it['o:title'], title) && String(it['o:id']) !== String(id));
     if (dup) { flash(t('llmExists', { title: dup['o:title'], id: dup['o:id'] }), 'err', 9000); return; }
   }
   await withBusy(t('busy.save'), async () => {
