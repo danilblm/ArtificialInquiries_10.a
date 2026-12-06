@@ -69,9 +69,9 @@ function isCreator($item, $creator) {
     foreach ($item['dcterms:creator'] ?? [] as $v) if (($v['@value'] ?? '') === $creator) return true;
     return false;
 }
-// Seules les classes de l'exercice et de l'enquête peuvent être créées
+// Seules les classes de l'exercice (avec les concepts SKOS) et de l'enquête peuvent être créées
 $ALLOWED = ['artinq:Tache', 'artinq:LLM', 'artinq:Prompt', 'artinq:ReponseLLM',
-            'artinq:Participant', 'artinq:Enquete', 'artinq:Passation'];
+            'artinq:Participant', 'artinq:Enquete', 'artinq:Passation', 'skos:Concept'];
 function checkClass($body) {
     global $ALLOWED;
     $id = (int)($body['o:resource_class']['o:id'] ?? 0);

@@ -211,10 +211,14 @@
    ===================================================================== */
 const VOCAB = 'artinq';
 // Classes du vocabulaire commun (artinq) et resource templates communs associés
-// Ordre des onglets = ordre conseillé : modèle → prompt → réponse (analyse) → tâche (qui relie le tout)
-const CLASSES = ['LLM', 'Prompt', 'ReponseLLM', 'Tache'];
-// Liste commune à tous les exercices : un seul item par modèle (ChatGPT, Mistral…) pour toute la base
-const COMMON = ['LLM'];
+// Ordre des onglets = ordre conseillé : modèle → prompt → concepts → réponse (analyse) → tâche (qui relie le tout)
+const CLASSES = ['LLM', 'Prompt', 'Concept', 'ReponseLLM', 'Tache'];
+// Listes communes à tous les exercices : un seul item par nom (ChatGPT, Hallucination…) pour toute la base
+const COMMON = ['LLM', 'Concept'];
+// Thésaurus SKOS (skos:ConceptScheme) des types de problèmes : chaque concept créé y est rattaché (skos:inScheme)
+const SCHEME_ID = 1055;
+// Champs qui acceptent plusieurs liens, séparés par une virgule (une réponse peut avoir plusieurs problèmes)
+const MULTI = ['dcterms:subject'];
 // Champs courts (une ligne, avec autocomplétion) ; les autres sont des textes libres (avec dictée)
 const SHORT = ['dcterms:title', 'dcterms:identifier', 'dcterms:type', 'artinq:version', 'artinq:fournisseur'];
 const META = {
@@ -227,7 +231,12 @@ const META = {
   Prompt: { label: 'Prompt', template: 'Artificial Inquiries – Prompt',
     fields: ['dcterms:title', 'artinq:texte'] },
   ReponseLLM: { label: 'Réponse LLM', template: "Artificial Inquiries – Réponse d'un LLM",
-    fields: ['dcterms:title', 'artinq:texte', 'artinq:probleme', 'artinq:cause', 'artinq:amelioration', 'artinq:produitePar'] }
+    fields: ['dcterms:title', 'artinq:texte', 'artinq:probleme', 'artinq:cause', 'artinq:amelioration', 'artinq:produitePar'],
+    // Champ ajouté au template commun : lien vers les concepts SKOS du problème
+    extra: [{ term: 'dcterms:subject', isItem: true }] },
+  // Concepts SKOS (pas de template commun) : nom + définition, rattachés au thésaurus
+  Concept: { label: 'Concept', skos: 'skos:Concept',
+    fields: ['dcterms:title', 'skos:definition'], required: ['dcterms:title'] }
 };
 // Base Omeka commune (le champ « URL de l'API » permet aussi d'utiliser un Omeka local)
 const DEFAULT_API = 'https://humanum-p8.fr/omk_artificialinquiries/api';
@@ -237,16 +246,18 @@ const DEFAULT_API = 'https://humanum-p8.fr/omk_artificialinquiries/api';
    ===================================================================== */
 const LANGS = ['fr', 'en'];
 const CLASS_LABELS = {
-  fr: { Tache: 'Tâche', LLM: 'Modèle (LLM)', Prompt: 'Prompt', ReponseLLM: 'Réponse LLM' },
-  en: { Tache: 'Task', LLM: 'Language model', Prompt: 'Prompt', ReponseLLM: 'LLM output' }
+  fr: { Tache: 'Tâche', LLM: 'Modèle (LLM)', Prompt: 'Prompt', ReponseLLM: 'Réponse LLM', Concept: 'Concepts (SKOS)' },
+  en: { Tache: 'Task', LLM: 'Language model', Prompt: 'Prompt', ReponseLLM: 'LLM output', Concept: 'Concepts (SKOS)' }
 };
+// Libellés français des champs qui ne viennent pas d'un template commun
+const TERM_FR = { 'dcterms:title': 'Titre', 'skos:definition': 'Définition', 'dcterms:subject': 'Concepts du problème' };
 // Libellés anglais des propriétés (rdfs:label@en du vocabulaire commun)
 const TERM_EN = {
   'dcterms:title': 'Title', 'dcterms:identifier': 'Identifier', 'dcterms:type': 'Type',
   'artinq:utiliseLLM': 'uses LLM', 'artinq:aPourPrompt': 'has prompt', 'artinq:produitReponse': 'produces output',
   'artinq:version': 'version', 'artinq:fournisseur': 'provider', 'artinq:texte': 'text',
   'artinq:probleme': 'problem', 'artinq:cause': 'cause', 'artinq:amelioration': 'improvement',
-  'artinq:produitePar': 'produced by'
+  'artinq:produitePar': 'produced by', 'skos:definition': 'Definition', 'dcterms:subject': 'Problem concepts'
 };
 const I18N = {
   fr: {
@@ -270,6 +281,8 @@ const I18N = {
     new: '+ Nouveau', onlyMine: "Seuls tes propres items de l'exercice 10.a sont affichés.",
     onlyMineLLM: "Liste commune à tous les exercices : un seul item par modèle. Tu ne peux modifier que ceux que tu as ajoutés.",
     loginToSee: 'Connecte-toi pour voir et créer tes items.', common: 'liste commune',
+    onlyMineConcept: "Thésaurus SKOS commun « Problèmes des LLM » : un seul concept par nom. Relie tes réponses à ces concepts (onglet Réponse LLM). Tu ne peux modifier que ceux que tu as ajoutés.",
+    multiHint: 'Un ou plusieurs concepts, séparés par une virgule. Un nouveau nom est ajouté au thésaurus.', used: 'Utilisé par tes réponses',
     currentExo: 'Exercice en cours : 10.a « Room for Improvement »', currentSurvey: 'enquête : {title}',
     'doc.app': 'Documentation', 'doc.course': 'Vademecum du cours', 'exo.current': 'exercice en cours',
     'guide.title': "Comment faire l'exercice (dans l'ordre)",
@@ -317,6 +330,8 @@ const I18N = {
     new: '+ New', onlyMine: 'Only your own items of exercise 10.a are shown.',
     onlyMineLLM: 'List shared by all exercises: one item per model. You can only edit the ones you added.',
     loginToSee: 'Log in to see and create your items.', common: 'shared list',
+    onlyMineConcept: 'Shared SKOS thesaurus “LLM problems”: one concept per name. Link your outputs to these concepts (LLM output tab). You can only edit the ones you added.',
+    multiHint: 'One or more concepts, separated by a comma. A new name is added to the thesaurus.', used: 'Used by your outputs',
     currentExo: 'Current exercise: 10.a “Room for Improvement”', currentSurvey: 'inquiry: {title}',
     'doc.app': 'Documentation', 'doc.course': 'Course vademecum', 'exo.current': 'current exercise',
     'guide.title': 'How to do the exercise (in order)',
@@ -350,8 +365,9 @@ const GUIDE = {
     "<strong>Enquête</strong> (en bas de la page) : choisis ton enquête ou crée-en une. Si tu n'en as pas, elle est créée automatiquement à ton premier enregistrement.",
     "<strong>1. Modèle</strong> : vérifie que le LLM que tu as utilisé est dans la liste commune (ChatGPT, Mistral, Gemini…). Sinon, ajoute-le.",
     "<strong>2. Prompt</strong> : colle le texte que tu as envoyé au modèle.",
-    "<strong>3. Réponse LLM</strong> : colle la réponse, puis explique le <em>problème</em>, sa <em>cause</em> et l'<em>amélioration</em> possible. 🎤 Tu peux dicter les textes.",
-    "<strong>4. Tâche</strong> : décris la tâche et relie le modèle, le prompt et la réponse (choisis dans la liste ou tape un nom : il est ajouté automatiquement).",
+    "<strong>3. Concepts (SKOS)</strong> : regarde le thésaurus commun des types de problèmes (Hallucination, Réponse trop générale…). Tu peux en ajouter un s'il manque.",
+    "<strong>4. Réponse LLM</strong> : colle la réponse, explique le <em>problème</em>, sa <em>cause</em> et l'<em>amélioration</em> possible, puis choisis le ou les <em>concepts du problème</em>. 🎤 Tu peux dicter les textes.",
+    "<strong>5. Tâche</strong> : décris la tâche et relie le modèle, le prompt et la réponse (choisis dans la liste ou tape un nom : il est ajouté automatiquement).",
     "L'exercice 10.a passe à <strong>✓ fait</strong> dans ton enquête. Continue avec un autre exercice grâce aux liens « Ouvrir l'exercice »."
   ],
   en: [
@@ -359,8 +375,9 @@ const GUIDE = {
     "<strong>Inquiry</strong> (bottom of the page): pick your inquiry or create one. If you have none, it is created automatically when you first save.",
     "<strong>1. Model</strong>: check that the LLM you used is in the shared list (ChatGPT, Mistral, Gemini…). Otherwise, add it.",
     "<strong>2. Prompt</strong>: paste the text you sent to the model.",
-    "<strong>3. LLM output</strong>: paste the output, then explain the <em>problem</em>, its <em>cause</em> and the possible <em>improvement</em>. 🎤 You can dictate the texts.",
-    "<strong>4. Task</strong>: describe the task and link the model, prompt and output (pick from the list or type a name: it is added automatically).",
+    "<strong>3. Concepts (SKOS)</strong>: look at the shared thesaurus of problem types (Hallucination, Too general…). You can add one if it is missing.",
+    "<strong>4. LLM output</strong>: paste the output, explain the <em>problem</em>, its <em>cause</em> and the possible <em>improvement</em>, then pick the <em>problem concepts</em>. 🎤 You can dictate the texts.",
+    "<strong>5. Task</strong>: describe the task and link the model, prompt and output (pick from the list or type a name: it is added automatically).",
     "Exercise 10.a becomes <strong>✓ done</strong> in your inquiry. Go on with another exercise using the “Open the exercise” links."
   ]
 };
@@ -463,13 +480,20 @@ async function api(method, path, { params, body } = {}) {
 async function loadSchema() {
   // 4 requêtes en tout, lancées en même temps : toutes les classes artinq, tous les modèles,
   // et les propriétés (artinq + dcterms) — au lieu d'une requête par classe et par modèle
-  const [classes, tpls, ...props] = await Promise.all([
+  const [classes, skosClasses, tpls, ...props] = await Promise.all([
     api('GET', '/resource_classes', { params: { vocabulary_prefix: VOCAB, per_page: 1000 } }),
+    api('GET', '/resource_classes', { params: { vocabulary_prefix: 'skos', per_page: 1000 } }),
     api('GET', '/resource_templates', { params: { per_page: 1000 } }),
-    ...['artinq', 'dcterms', 'foaf'].map(prefix =>
+    ...['artinq', 'dcterms', 'foaf', 'skos'].map(prefix =>
       api('GET', '/properties', { params: { vocabulary_prefix: prefix, per_page: 1000 } }))
   ]);
   for (const key of CLASSES) {
+    if (META[key].skos) {
+      const sc = skosClasses.find(c => c['o:term'] === META[key].skos);
+      if (!sc) throw new Error(`Classe ${META[key].skos} introuvable : importe le vocabulaire SKOS`);
+      state.classes[key] = { id: sc['o:id'], template: null };
+      continue;
+    }
     const cls = classes.find(c => c['o:term'] === `${VOCAB}:${key}`);
     if (!cls) throw new Error(`Classe ${VOCAB}:${key} introuvable dans le vocabulaire commun`);
     const tpl = tpls.find(t => t['o:label'] === META[key].template);
@@ -525,8 +549,8 @@ function isMine(it) {
 async function loadItems() {
   const pid = porteSurId();
   const all = label => api('GET', '/items', { params: { resource_class_id: state.classes[label].id, per_page: 500, sort_by: 'id' } });
-  const [llms, taches, ...own] = await Promise.all([
-    all('LLM'), all('Tache'),
+  const [llms, taches, concepts, ...own] = await Promise.all([
+    all('LLM'), all('Tache'), all('Concept'),
     ...CLASSES.filter(c => !COMMON.includes(c)).map(label => api('GET', '/items', { params: {
       resource_class_id: state.classes[label].id, per_page: 500, sort_by: 'id',
       'property[0][property]': pid, 'property[0][type]': 'res', 'property[0][text]': EXERCICE_ID
@@ -538,11 +562,16 @@ async function loadItems() {
   state.common.LLM = uniqueByTitle(llms || []);
   const ids = new Set(state.common.LLM.map(it => it['o:id']));
   state.items.LLM = [...state.common.LLM, ...(llms || []).filter(it => isMine(it) && !ids.has(it['o:id']))];
+  // Concepts SKOS : thésaurus commun (un par nom), plus ses propres doublons
+  state.common.Concept = uniqueByTitle(concepts || []);
+  const cids = new Set(state.common.Concept.map(it => it['o:id']));
+  state.items.Concept = [...state.common.Concept, ...(concepts || []).filter(it => isMine(it) && !cids.has(it['o:id']))];
   state.values = {
     'dcterms:type': valuesOf(taches || [], 'dcterms:type'),
     'artinq:fournisseur': valuesOf(llms || [], 'artinq:fournisseur'),
     'artinq:version': valuesOf(llms || [], 'artinq:version'),
-    'LLM:dcterms:title': state.common.LLM.map(it => it['o:title'])
+    'LLM:dcterms:title': state.common.LLM.map(it => it['o:title']),
+    'Concept:dcterms:title': state.common.Concept.map(it => it['o:title'])
   };
 }
 
@@ -745,7 +774,16 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+function fieldLabel(term) {
+  return (lang === 'en' ? TERM_EN[term] : TERM_FR[term]) || term;
+}
 function templateFields(label) {
+  const extra = (META[label].extra || []).map(e => ({ id: propId(e.term), term: e.term, label: fieldLabel(e.term), required: false, isItem: e.isItem }));
+  // Concepts SKOS : champs fixés ici (pas de template commun)
+  if (!state.classes[label].template) {
+    return META[label].fields.map(term => ({ id: propId(term), term, label: fieldLabel(term),
+      required: (META[label].required || []).includes(term), isItem: false })).concat(extra);
+  }
   const all = state.classes[label].template['o:resource_template_property'].map(p => {
     const prop = state.properties[p['o:property']['o:id']] || { term: '?', label: '?' };
     const types = p['o:data_type'] || [];
@@ -758,7 +796,7 @@ function templateFields(label) {
     };
   });
   const wanted = META[label].fields;
-  return wanted.map(t => all.find(f => f.term === t)).filter(Boolean);
+  return wanted.map(t => all.find(f => f.term === t)).filter(Boolean).concat(extra);
 }
 
 function valueText(v) {
@@ -788,24 +826,29 @@ function renderList() {
   const fields = templateFields(label).filter(f => f.term !== 'dcterms:title');
   $('listTitle').textContent = classLabel(label);
   $('newBtn').disabled = state.readOnly;
-  $('listHint').textContent = state.readOnly ? t('loginToSee') : COMMON.includes(label) ? t('onlyMineLLM') : t('onlyMine');
+  $('listHint').textContent = state.readOnly ? t('loginToSee') : label === 'Concept' ? t('onlyMineConcept')
+    : COMMON.includes(label) ? t('onlyMineLLM') : t('onlyMine');
+  // Concepts : combien de ses réponses sont reliées à chaque concept
+  const used = id => (state.items.ReponseLLM || []).filter(r => (r['dcterms:subject'] || []).some(v => v.value_resource_id === id)).length;
+  const usedCol = label === 'Concept';
   const items = state.items[label] || [];
-  const head = `<tr><th>#</th><th>${t('title')}</th>${fields.map(f => `<th>${esc(f.label)}</th>`).join('')}<th></th></tr>`;
+  const head = `<tr><th>#</th><th>${t('title')}</th>${fields.map(f => `<th>${esc(f.label)}</th>`).join('')}${usedCol ? `<th>${t('used')}</th>` : ''}<th></th></tr>`;
   const rows = items.map(it => `<tr>
       <td>${it['o:id']}</td>
       <td>${esc(it['o:title'])}</td>
       ${fields.map(f => `<td>${esc((it[f.term] || []).map(valueText).join(', '))}</td>`).join('')}
+      ${usedCol ? `<td>${used(it['o:id']) || ''}</td>` : ''}
       <td class="actions">${canEdit(it)
         ? `<button data-edit="${it['o:id']}">${t('edit')}</button>
         <button class="danger" data-del="${it['o:id']}">${t('del')}</button>`
         : `<span class="hint" title="${esc(t('ownerOnly'))}">${COMMON.includes(label) ? t('common') : t('readOnly')}</span>`}
       </td></tr>`).join('');
-  $('listTable').innerHTML = head + (rows || `<tr><td colspan="${fields.length + 3}" class="hint">${t('none')}</td></tr>`);
+  $('listTable').innerHTML = head + (rows || `<tr><td colspan="${fields.length + 3 + (usedCol ? 1 : 0)}" class="hint">${t('none')}</td></tr>`);
 }
 
 // Classe cible de chaque propriété de lien (évite de lier une Tâche à elle-même comme Prompt, etc.)
 const LINK_TARGET = { 'artinq:utiliseLLM': 'LLM', 'artinq:produitePar': 'LLM',
-  'artinq:aPourPrompt': 'Prompt', 'artinq:produitReponse': 'ReponseLLM' };
+  'artinq:aPourPrompt': 'Prompt', 'artinq:produitReponse': 'ReponseLLM', 'dcterms:subject': 'Concept' };
 
 /* Items proposés pour un lien : liste commune pour les modèles, ses propres items sinon */
 function linkCandidates(term) {
@@ -824,16 +867,19 @@ function openForm(item = null) {
   const fields = templateFields(label);
   $('itemForm').innerHTML = fields.map(f => {
     const cur = item && item[f.term] && item[f.term][0];
+    const multi = MULTI.includes(f.term);
     const req = f.required ? ' required' : '';
     const star = f.required ? ' <span class="req">*</span>' : '';
     let input;
     if (f.isItem) {
       // Lien vers un autre item : autocomplétion ; un nom inconnu crée l'item à l'enregistrement
       const titles = linkCandidates(f.term).map(it => it['o:title']);
-      input = `<input id="f_${f.id}" name="p_${f.id}" list="dl_${f.id}" autocomplete="off"${req}
-          value="${esc(cur ? cur.display_title || '' : '')}" placeholder="${esc(t('linkHint'))}">${datalist(`dl_${f.id}`, titles)}`;
+      // Plusieurs concepts : « Hallucination, Biais » ; la liste propose la suite après la dernière virgule
+      const val = multi ? (item && item[f.term] || []).map(valueText).join(', ') : (cur ? cur.display_title || '' : '');
+      input = `<input id="f_${f.id}" name="p_${f.id}" list="dl_${f.id}" autocomplete="off"${req}${multi ? ' data-multi="1"' : ''}
+          value="${esc(val)}" placeholder="${esc(t(multi ? 'multiHint' : 'linkHint'))}">${datalist(`dl_${f.id}`, titles)}`;
     } else if (SHORT.includes(f.term)) {
-      const values = state.values[f.term] || (f.term === 'dcterms:title' && label === 'LLM' ? state.values['LLM:dcterms:title'] : []);
+      const values = f.term === 'dcterms:title' && COMMON.includes(label) ? state.values[`${label}:dcterms:title`] : state.values[f.term];
       input = `<input id="f_${f.id}" name="p_${f.id}" list="dl_${f.id}" autocomplete="off"${req}
           value="${esc(cur ? cur['@value'] : '')}">${datalist(`dl_${f.id}`, values || [])}`;
     } else {
@@ -860,13 +906,22 @@ async function resolveLink(term, text, created) {
   const it = await api('POST', '/items', { body: {
     'o:is_public': true,
     'o:resource_class': { 'o:id': state.classes[target].id },
-    'o:resource_template': { 'o:id': state.classes[target].template['o:id'] },
+    ...(state.classes[target].template ? { 'o:resource_template': { 'o:id': state.classes[target].template['o:id'] } } : {}),
     'dcterms:title': [lit('dcterms:title', text)],
-    'artinq:porteSur': [{ type: 'resource:item', property_id: porteSurId(), value_resource_id: EXERCICE_ID }]
+    'artinq:porteSur': [{ type: 'resource:item', property_id: porteSurId(), value_resource_id: EXERCICE_ID }],
+    ...(target === 'Concept' ? skosLinks(text) : {})
   } });
   (COMMON.includes(target) ? state.common[target] : state.items[target]).push(it);
   created.push(text);
   return it['o:id'];
+}
+
+/* Concept SKOS : libellé préféré (skos:prefLabel) et rattachement au thésaurus (skos:inScheme) */
+function skosLinks(title) {
+  return {
+    'skos:prefLabel': [{ ...lit('skos:prefLabel', title), '@language': lang }],
+    'skos:inScheme': [res('skos:inScheme', SCHEME_ID)]
+  };
 }
 
 /* Construit le JSON attendu par Omeka S à partir du formulaire */
@@ -875,7 +930,7 @@ async function buildPayload(form, created = []) {
   const payload = {
     'o:is_public': true,
     'o:resource_class': { 'o:id': state.classes[label].id },
-    'o:resource_template': { 'o:id': state.classes[label].template['o:id'] }
+    'o:resource_template': state.classes[label].template ? { 'o:id': state.classes[label].template['o:id'] } : null
   };
   // Rattache l'item à l'exercice 10.a (gardé tel quel en modification, avec les autres champs non affichés)
   payload['artinq:porteSur'] = [{ type: 'resource:item', property_id: porteSurId(), value_resource_id: EXERCICE_ID }];
@@ -892,10 +947,17 @@ async function buildPayload(form, created = []) {
   for (const f of templateFields(label)) {
     const v = form.elements[`p_${f.id}`].value.trim();
     if (!v) continue;
+    if (f.isItem && MULTI.includes(f.term)) {
+      const names = [...new Map(v.split(/[,;]/).map(x => x.trim()).filter(Boolean).map(x => [norm(x), x])).values()];
+      payload[f.term] = [];
+      for (const n of names) payload[f.term].push({ type: 'resource:item', property_id: f.id, value_resource_id: await resolveLink(f.term, n, created) });
+      continue;
+    }
     payload[f.term] = [f.isItem
       ? { type: 'resource:item', property_id: f.id, value_resource_id: await resolveLink(f.term, v, created) }
       : { type: 'literal', property_id: f.id, '@value': v }];
   }
+  if (label === 'Concept') Object.assign(payload, skosLinks(payload['dcterms:title'][0]['@value']));
   return payload;
 }
 
@@ -908,9 +970,9 @@ $('itemForm').addEventListener('submit', async e => {
   e.preventDefault();
   const id = e.target.dataset.id;
   // Liste commune des modèles : pas de deuxième « ChatGPT » (même nom, même écrit autrement)
-  if (state.current === 'LLM') {
+  if (COMMON.includes(state.current)) {
     const title = (e.target.querySelector('input[name]') || {}).value || '';
-    const dup = state.common.LLM.find(it => norm(it['o:title']) === norm(title) && String(it['o:id']) !== String(id));
+    const dup = state.common[state.current].find(it => norm(it['o:title']) === norm(title) && String(it['o:id']) !== String(id));
     if (dup) { flash(t('llmExists', { title: dup['o:title'], id: dup['o:id'] }), 'err', 9000); return; }
   }
   await withBusy(t('busy.save'), async () => {
@@ -954,6 +1016,17 @@ document.addEventListener('click', async e => {
 });
 
 $('newBtn').onclick = () => openForm();
+
+/* Plusieurs concepts dans un champ : la liste propose les concepts après la dernière virgule */
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (!el.dataset || !el.dataset.multi) return;
+  const cut = el.value.lastIndexOf(',');
+  const prefix = cut < 0 ? '' : el.value.slice(0, cut + 1).replace(/\s*$/, ' ');
+  const already = new Set(el.value.split(',').map(norm));
+  const titles = (state.common.Concept || []).map(it => it['o:title']).filter(x => !already.has(norm(x)) || cut < 0);
+  el.list.innerHTML = titles.map(x => `<option value="${esc(prefix + x)}"></option>`).join('');
+});
 
 /* Dictée vocale (Web Speech API) : le texte dicté s'ajoute au champ */
 let recog = null;
