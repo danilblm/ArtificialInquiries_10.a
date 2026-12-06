@@ -85,7 +85,7 @@ Le guide est affiché en haut de l'application :
 ### Ergonomie
 
 - **Autocomplétion** sur les liens (modèle, prompt, réponse) et sur les champs courts (type de tâche,
-  fournisseur, version) : un nom inconnu crée l'item automatiquement à l'enregistrement.
+  version) : un nom inconnu crée l'item automatiquement à l'enregistrement.
 - **Concepts SKOS en arrière-plan** : rien à saisir, les concepts sont créés et reliés automatiquement.
 - **Liste commune des modèles** : seulement les vrais modèles, un seul item par modèle pour tous les
   exercices (« Chat GPT », « chatgpt » et « ChatGPT » désignent le même item, une faute de frappe comme

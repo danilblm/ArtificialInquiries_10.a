@@ -237,14 +237,14 @@ const PROBLEM_WORDS = {
   'Refus injustifié': ['refus', 'refuse']
 };
 // Champs courts (une ligne, avec autocomplétion) ; les autres sont des textes libres (avec dictée)
-const SHORT = ['dcterms:title', 'dcterms:identifier', 'dcterms:type', 'artinq:version', 'artinq:fournisseur'];
+const SHORT = ['dcterms:title', 'dcterms:identifier', 'dcterms:type', 'artinq:version'];
 const META = {
   // Templates communs du cours (github.com/samszo/ArtificialInquiries/comparaison-templates).
   // « fields » = champs utilisés par l'exercice 10a (les autres champs du template sont conservés).
   Tache: { label: 'Tâche', template: 'Artificial Inquiries – Tâche',
     fields: ['dcterms:title', 'dcterms:identifier', 'dcterms:type', 'artinq:utiliseLLM', 'artinq:aPourPrompt', 'artinq:produitReponse'] },
   LLM: { label: 'LLM', template: 'Artificial Inquiries – Modèle de langage (LLM)',
-    fields: ['dcterms:title', 'artinq:version', 'artinq:fournisseur'] },
+    fields: ['dcterms:title', 'artinq:version'] },
   Prompt: { label: 'Prompt', template: 'Artificial Inquiries – Prompt',
     fields: ['dcterms:title', 'artinq:texte'] },
   ReponseLLM: { label: 'Réponse LLM', template: "Artificial Inquiries – Réponse d'un LLM",
@@ -584,7 +584,6 @@ async function loadItems() {
   state.concepts = concepts || [];
   state.values = {
     'dcterms:type': valuesOf(taches || [], 'dcterms:type'),
-    'artinq:fournisseur': valuesOf(llms || [], 'artinq:fournisseur'),
     'artinq:version': valuesOf(llms || [], 'artinq:version'),
     'LLM:dcterms:title': state.common.LLM.map(it => it['o:title'])
   };
