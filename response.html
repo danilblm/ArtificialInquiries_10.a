@@ -219,8 +219,9 @@ const VOCAB = 'artinq';
 // Classes du vocabulaire commun (artinq) et resource templates communs associés
 // Ordre des onglets = ordre conseillé : modèle → prompt → réponse (analyse) → tâche (qui relie le tout)
 const CLASSES = ['LLM', 'Prompt', 'ReponseLLM', 'Tache'];
-// Liste commune à tous les exercices : un seul item par modèle pour toute la base
-const COMMON = ['LLM'];
+// Chacun ne voit que ses propres items, modèles compris ; un même modèle chez tout le monde
+// est regroupé en arrière-plan par un concept SKOS commun (thésaurus « Modèles de langage »)
+const COMMON = [];
 /* Concepts SKOS, gérés en arrière-plan (rien à saisir) : à chaque enregistrement, l'item est relié
    (dcterms:subject) aux concepts de trois thésaurus (skos:ConceptScheme), créés au besoin */
 const SCHEMES = { llm: 1068, type: 1069, probleme: 1055 };
@@ -296,7 +297,7 @@ const I18N = {
     'guide.title': "Comment faire l'exercice (dans l'ordre)",
     'busy.login': 'Connexion et chargement des données…', 'busy.save': 'Enregistrement…', 'busy.delete': 'Suppression…',
     'busy.survey': "Création de l'enquête…", 'busy.load': 'Chargement…',
-    autoCreated: 'Ajouté à la liste : {names}.', llmExists: '« {title} » existe déjà dans la liste commune (#{id}) : choisis-le dans ta réponse ou ta tâche.',
+    autoCreated: 'Ajouté à la liste : {names}.', llmExists: 'Tu as déjà le modèle « {title} » (#{id}) : choisis-le dans ta réponse ou ta tâche.',
     linkHint: 'Choisis dans la liste ou tape un nouveau nom : il sera ajouté automatiquement.',
     mic: 'Dicter', micOn: 'Arrêter la dictée', micError: "Dictée impossible : autorise le micro dans ton navigateur (Chrome ou Edge).",
     'err.participant': "Participant introuvable : reconnecte-toi.",
@@ -343,7 +344,7 @@ const I18N = {
     'guide.title': 'How to do the exercise (in order)',
     'busy.login': 'Logging in and loading data…', 'busy.save': 'Saving…', 'busy.delete': 'Deleting…',
     'busy.survey': 'Creating the inquiry…', 'busy.load': 'Loading…',
-    autoCreated: 'Added to the list: {names}.', llmExists: '“{title}” is already in the shared list (#{id}): pick it in your output or task.',
+    autoCreated: 'Added to the list: {names}.', llmExists: 'You already have the model “{title}” (#{id}): pick it in your output or task.',
     linkHint: 'Pick from the list or type a new name: it will be added automatically.',
     mic: 'Dictate', micOn: 'Stop dictation', micError: 'Dictation unavailable: allow the microphone in your browser (Chrome or Edge).',
     'err.participant': 'Participant not found: please log in again.',
@@ -369,7 +370,7 @@ const GUIDE = {
   fr: [
     "<strong>Connecte-toi</strong> : <em>Local</em> avec ton email Omeka et ta clé API, ou avec le <em>CAS Paris 8</em> / GitHub.",
     "<strong>Enquête</strong> (en bas de la page) : choisis ton enquête ou crée-en une. Si tu n'en as pas, elle est créée automatiquement à ton premier enregistrement.",
-    "<strong>1. Modèle</strong> : vérifie que le LLM que tu as utilisé est dans la liste commune. Sinon, ajoute-le.",
+    "<strong>1. Modèle</strong> : ajoute le LLM que tu as utilisé, si tu ne l'as pas encore.",
     "<strong>2. Prompt</strong> : colle le texte que tu as envoyé au modèle.",
     "<strong>3. Réponse LLM</strong> : colle la réponse, puis explique le <em>problème</em>, sa <em>cause</em> et l'<em>amélioration</em> possible. 🎤 Tu peux dicter les textes.",
     "<strong>4. Tâche</strong> : décris la tâche et relie le modèle, le prompt et la réponse (choisis dans la liste ou tape un nom : il est ajouté automatiquement).",
@@ -378,7 +379,7 @@ const GUIDE = {
   en: [
     "<strong>Log in</strong>: <em>Local</em> with your Omeka email and API key, or with <em>CAS Paris 8</em> / GitHub.",
     "<strong>Inquiry</strong> (bottom of the page): pick your inquiry or create one. If you have none, it is created automatically when you first save.",
-    "<strong>1. Model</strong>: check that the LLM you used is in the shared list. Otherwise, add it.",
+    "<strong>1. Model</strong>: add the LLM you used, if you have not yet.",
     "<strong>2. Prompt</strong>: paste the text you sent to the model.",
     "<strong>3. LLM output</strong>: paste the output, then explain the <em>problem</em>, its <em>cause</em> and the possible <em>improvement</em>. 🎤 You can dictate the texts.",
     "<strong>4. Task</strong>: describe the task and link the model, prompt and output (pick from the list or type a name: it is added automatically).",
@@ -578,14 +579,14 @@ async function loadItems() {
   CLASSES.filter(c => !COMMON.includes(c)).forEach((label, i) => { state.items[label] = (own[i] || []).filter(isMine); });
   // Modèles : liste commune à tous les exercices (un par nom), plus ses propres doublons pour pouvoir les supprimer
   // Modèles : seulement les vrais modèles, chacun une seule fois (ChatGPT, Claude, Gemini, Mistral…)
-  state.common.LLM = uniqueByTitle(llms || []);
-  state.items.LLM = state.common.LLM;
+  state.items.LLM = (llms || []).filter(isMine);
   // Concepts SKOS de la base (utilisés en arrière-plan)
   state.concepts = concepts || [];
   state.values = {
     'dcterms:type': valuesOf(taches || [], 'dcterms:type'),
     'artinq:version': valuesOf(llms || [], 'artinq:version'),
-    'LLM:dcterms:title': state.common.LLM.map(it => it['o:title'])
+    // Noms proposés pour un modèle : les modèles de la base, sans doublon ni essai (seulement les noms)
+    'LLM:dcterms:title': uniqueByTitle(llms || []).map(it => it['o:title'])
   };
 }
 
@@ -876,7 +877,7 @@ function openForm(item = null) {
       input = `<input id="f_${f.id}" name="p_${f.id}" list="dl_${f.id}" autocomplete="off"${req}
           value="${esc(cur ? cur.display_title || '' : '')}" placeholder="${esc(t('linkHint'))}">${datalist(`dl_${f.id}`, titles)}`;
     } else if (SHORT.includes(f.term)) {
-      const values = f.term === 'dcterms:title' && COMMON.includes(label) ? state.values[`${label}:dcterms:title`] : state.values[f.term];
+      const values = f.term === 'dcterms:title' && label === 'LLM' ? state.values['LLM:dcterms:title'] : state.values[f.term];
       input = `<input id="f_${f.id}" name="p_${f.id}" list="dl_${f.id}" autocomplete="off"${req}
           value="${esc(cur ? cur['@value'] : '')}">${datalist(`dl_${f.id}`, values || [])}`;
     } else {
@@ -957,7 +958,7 @@ async function conceptsFor(label, payload) {
   const val = term => ((payload[term] || [])[0] || {})['@value'];
   const llmTitle = term => {
     const id = ((payload[term] || [])[0] || {}).value_resource_id;
-    const it = id && [...(state.common.LLM || []), ...(state.items.LLM || [])].find(x => x['o:id'] === id);
+    const it = id && (state.items.LLM || []).find(x => x['o:id'] === id);
     return it ? it['o:title'] : null;
   };
   const ids = [];
@@ -1014,10 +1015,10 @@ async function refresh() { await loadItems(); renderList(); }
 $('itemForm').addEventListener('submit', async e => {
   e.preventDefault();
   const id = e.target.dataset.id;
-  // Liste commune des modèles : pas de deuxième « ChatGPT » (même nom, même écrit autrement)
-  if (COMMON.includes(state.current)) {
+  // Pas deux fois le même modèle dans ses items (même nom, même écrit autrement)
+  if (state.current === 'LLM') {
     const title = (e.target.querySelector('input[name]') || {}).value || '';
-    const dup = state.common[state.current].find(it => sameName(it['o:title'], title) && String(it['o:id']) !== String(id));
+    const dup = state.items.LLM.find(it => sameName(it['o:title'], title) && String(it['o:id']) !== String(id));
     if (dup) { flash(t('llmExists', { title: dup['o:title'], id: dup['o:id'] }), 'err', 9000); return; }
   }
   await withBusy(t('busy.save'), async () => {

@@ -87,11 +87,10 @@ Le guide est affiché en haut de l'application :
 - **Autocomplétion** sur les liens (modèle, prompt, réponse) et sur les champs courts (type de tâche,
   version) : un nom inconnu crée l'item automatiquement à l'enregistrement.
 - **Concepts SKOS en arrière-plan** : rien à saisir, les concepts sont créés et reliés automatiquement.
-- **Liste commune des modèles** : seulement les vrais modèles, un seul item par modèle pour tous les
-  exercices (« Chat GPT », « chatgpt » et « ChatGPT » désignent le même item, une faute de frappe comme
-  « Clauded » est reconnue comme « Claude » ; un doublon est refusé). Les essais laissés dans la base
-  (« test », « dfghdfgh ») ne sont pas affichés ; rien n'est supprimé de la base.
-- **Seulement ses items** : une fois connecté, chacun ne voit que ses propres tâches, prompts et réponses,
+- **Modèles sans doublon** : chacun ne voit que ses propres modèles, et ne peut pas avoir deux fois le même
+  (« Chat GPT », « chatgpt » et « Clauded » sont reconnus comme « ChatGPT » et « Claude »). Le même modèle chez
+  tout le monde est regroupé en arrière-plan par un seul concept SKOS (thésaurus « Modèles de langage »).
+- **Seulement ses items** : une fois connecté, chacun ne voit que ses propres modèles, tâches, prompts et réponses,
   et ne peut modifier ou supprimer que les siens.
 - **Fenêtre d'attente** pendant les traitements longs (connexion, enregistrement, suppression, enquête).
 - **Exercice en cours** et enquête en cours affichés en haut ; liens vers la documentation et le vademecum.
